@@ -7,7 +7,7 @@ namespace SafeOpen.Core.Abstractions;
 /// </summary>
 public interface IRulesStore
 {
-    Task<SafeOpenRules> LoadAsync(CancellationToken cancellationToken = default);
+    Task<RulesLoadResult> LoadAsync(CancellationToken cancellationToken = default);
 
     Task SaveAsync(SafeOpenRules rules, CancellationToken cancellationToken = default);
 }

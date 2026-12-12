@@ -1,7 +1,7 @@
 namespace SafeOpen.App;
 
 /// <summary>
-/// Placeholder window for milestone 1. Drag-and-drop arrives in milestone 5.
+/// Placeholder window. Drag-and-drop arrives in milestone 5.
 /// </summary>
 public sealed class MainForm : Form
 {
@@ -19,9 +19,9 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleCenter,
-            Text = "SafeOpen scaffold\n\n" +
-                   "Detect, scan, route, and sort land in later milestones.\n" +
-                   "Drag-and-drop UI: milestone 5.",
+            Text = "SafeOpen\n\n" +
+                   "CLI: SafeOpen.exe [--dry-run] <file>\n" +
+                   "Scanning, sorting, and drag-drop arrive in later milestones.",
             Padding = new Padding(16)
         };
 

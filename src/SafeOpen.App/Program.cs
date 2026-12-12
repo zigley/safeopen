@@ -1,15 +1,22 @@
+using SafeOpen.App.Cli;
+
 namespace SafeOpen.App;
 
 internal static class Program
 {
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
     {
+        // CLI path: SafeOpen.exe [--dry-run] <file>
+        // GUI (drag-drop) arrives in milestone 5; keep the shell window for no-arg launches.
+        if (args.Length > 0)
+        {
+            WindowsConsole.EnsureAttached();
+            return SafeOpenCli.RunAsync(args).GetAwaiter().GetResult();
+        }
+
         ApplicationConfiguration.Initialize();
-
-        // File arguments will be handled in later milestones (context menu / CLI).
-        _ = args;
-
         Application.Run(new MainForm());
+        return 0;
     }
 }
