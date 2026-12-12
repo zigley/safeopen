@@ -104,18 +104,15 @@ public sealed class FileRouter : IFileRouter
             return true;
         }
 
-        if (DetectedFileTypes.IsDangerous(signature.DetectedType))
+        // Block PE/scripts/ELF/LNK by content. Legacy OLE Office (.doc/.xls/.ppt) is allowed
+        // when the extension matches; .msi is blocked via executable-extension list below.
+        if (DetectedFileTypes.BlocksAutoOpenByContent(signature.DetectedType))
         {
             return true;
         }
 
-        if (DetectedFileTypes.IsScriptExtension(extension))
-        {
-            return true;
-        }
-
-        // Claimed executable extensions even if content was not classified as PE.
-        if (extension is "exe" or "dll" or "msi" or "scr")
+        if (DetectedFileTypes.IsScriptExtension(extension)
+            || DetectedFileTypes.IsExecutableExtension(extension))
         {
             return true;
         }
