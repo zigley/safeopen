@@ -12,15 +12,15 @@ Personal tool for Zach’s own Windows machines. The VirusTotal API key and runt
 
 ## Status
 
-**Milestone 4 — Right-click menu, folder sorting, undo**: per-user HKCU context menu, collision-safe sorting after Clean / Open anyway, and `moves.log` undo.
+**Milestone 5 — Drag-drop window and Downloads watcher**: drop files on the main window, optional tray watcher over Downloads (scan + notify only), and optional start-with-Windows.
 
 | Milestone | Focus |
 |-----------|--------|
 | 1 | Scaffold |
 | 2 | Detect and route |
 | 3 | Scan (Defender + VirusTotal + DPAPI key store) |
-| 4 | Right-click menu, sorting, undo — **current** |
-| 5 | Drag-drop window and Downloads watcher |
+| 4 | Right-click menu, sorting, undo |
+| 5 | Drag-drop window and Downloads watcher — **current** |
 | 6 | Release polish |
 
 ## Requirements
@@ -61,10 +61,10 @@ artifacts/win-x64/SafeOpen.exe
 ### Run / CLI (Windows)
 
 ```bash
-# GUI shell window (drag-drop comes in milestone 5)
+# Drag-and-drop window
 SafeOpen.exe
 
-# Detect + scan + sort + open
+# Detect + scan + sort + open (same pipeline as right-click / drop)
 SafeOpen.exe C:\Users\You\Downloads\model.stl
 
 # Print detection/routing/sort plan without opening or scanning
@@ -86,9 +86,56 @@ SafeOpen.exe --uninstall
 # Undo the most recent sort move / list recent moves
 SafeOpen.exe --undo
 SafeOpen.exe --undo --list
+
+# Downloads watcher (tray icon; scan + notify only)
+SafeOpen.exe --watch
+
+# Optional start with Windows (writes/removes HKCU Run\SafeOpen)
+SafeOpen.exe --autostart on
+SafeOpen.exe --autostart off
 ```
 
 `--dry-run` (alias `-n`) prints claimed type, detected type, mismatch/high-risk flags, chosen opener, and the planned sort path. It does **not** move files, does **not** launch an app, and does **not** scan unless `--scan` is also passed.
+
+## Drag-and-drop window
+
+Launching `SafeOpen.exe` with **no arguments** opens the main window.
+
+- Drop one or more **files** onto the window. Each file runs the **same pipeline** as right-click: detect → scan → verdict dialog when needed → sort → open.
+- Files are processed **one at a time** off the busy UI path so the window stays responsive; a simple list shows name, detected type, verdict, and where it went.
+- **Folders** are ignored with a status message (no recursion in this milestone).
+- **Undo last move** calls the same undo as `SafeOpen.exe --undo`.
+- **Watch Downloads** starts (or pauses) the Downloads watcher from the window (tray balloon + scan-only; see below).
+
+## Downloads watcher
+
+`SafeOpen.exe --watch` (or the **Watch Downloads** checkbox) shows a tray icon (`NotifyIcon`) and watches your Downloads folder.
+
+- Downloads path comes from the Known Folder API (`SHGetKnownFolderPath` / `FOLDERID_Downloads`), falling back to `%USERPROFILE%\Downloads`.
+- On a new file, SafeOpen waits until it is fully written: ignores `.crdownload`, `.part`, `.tmp`, and `.partial`; debounces; retries an exclusive read until the size is stable.
+- Then it **detects and scans only**.
+
+### Never auto-opens promise
+
+The watcher **never** auto-opens, auto-runs, or auto-moves anything. It only scans and shows a balloon/toast with the verdict (**Clean**, **Warn**, or **Block**) and the file name. **Clicking the notification** starts the normal SafeOpen flow for that file, where you choose whether to open.
+
+Other watcher details:
+
+- Capped in-memory dedupe so the same path is not scanned twice in one session.
+- VirusTotal free limit of **4 lookups per minute** is queued (scans are not dropped); **Defender still runs right away**.
+- Single instance via a named mutex — a second `--watch` exits cleanly.
+- Tray menu: **Open SafeOpen**, **Pause watching**, **Exit**.
+
+## Start with Windows (optional)
+
+Off by default.
+
+```bash
+SafeOpen.exe --autostart on   # HKCU\...\Run\SafeOpen = "<exe>" --watch
+SafeOpen.exe --autostart off  # removes only SafeOpen's Run value
+```
+
+`--uninstall` also removes the SafeOpen autostart value (as well as the context-menu keys).
 
 ## Right-click “Safe Open” menu
 
@@ -102,7 +149,7 @@ HKCU\Software\Classes\*\shell\SafeOpen
 - **Icon** = full path to the current `SafeOpen.exe`
 - **command** = `"<exe path>" "%1"`
 
-`--uninstall` removes **only** those SafeOpen keys (nothing else under `*\shell`).
+`--uninstall` removes **only** those SafeOpen keys (nothing else under `*\shell`), and removes SafeOpen’s autostart Run value if present.
 
 **Windows 11 note:** the classic `*\shell` verb appears under **Show more options** (or Shift+F10). A top-level Windows 11 context-menu entry needs a packaged `IExplorerCommand` handler, which is out of scope for this personal tool.
 
@@ -131,6 +178,7 @@ Every successful move is appended to `%AppData%\SafeOpen\moves.log` as JSON line
 - `SafeOpen.exe --undo --list` shows the last 20 entries (newest first).
 - Undo **refuses** if something now exists at the original path, or if the file’s SHA-256 changed — and explains why.
 - Undone entries are **marked** (`"undone": true`); log lines are never deleted.
+- The main window’s **Undo last move** button uses the same log.
 
 ## Scanning
 
@@ -199,7 +247,7 @@ Get a free key at: https://www.virustotal.com/gui/my-apikey
 - **4 lookups per minute**
 - **500 lookups per day**
 
-SafeOpen only sends the SHA-256 hash. Privacy: the file bytes never leave your machine for VirusTotal.
+SafeOpen only sends the SHA-256 hash. Privacy: the file bytes never leave your machine for VirusTotal. The Downloads watcher queues VT lookups to respect the per-minute cap without dropping scans.
 
 ## Layout
 
@@ -207,10 +255,10 @@ SafeOpen only sends the SHA-256 hash. Privacy: the file bytes never leave your m
 SafeOpen.sln
 Directory.Build.props
 src/
-  SafeOpen.Core/          # Detection, rules, routing, sorting, undo, context-menu logic (testable on Linux)
-  SafeOpen.App/           # WinForms + CLI + Defender + Registry + Process.Start launcher
+  SafeOpen.Core/          # Detection, rules, routing, sorting, undo, watch policies, rate limit (testable on Linux)
+  SafeOpen.App/           # WinForms + CLI + tray watcher + Defender + Registry + Process.Start launcher
 tests/
-  SafeOpen.Core.Tests/    # xUnit (temp dirs for moves; fake registry; Windows-only facts skip on Linux)
+  SafeOpen.Core.Tests/    # xUnit (temp dirs; fake clocks/registry; Windows-only facts skip on Linux)
 .github/workflows/
   ci.yml                  # windows-latest: restore, build, test, publish artifact
 ```

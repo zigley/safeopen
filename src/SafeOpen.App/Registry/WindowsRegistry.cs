@@ -52,4 +52,25 @@ public sealed class WindowsRegistry : IRegistry
 
         return key.GetValue(valueName) as string;
     }
+
+    public void DeleteValue(string relativeKeyPath, string valueName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativeKeyPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(valueName);
+
+        using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(relativeKeyPath, writable: true);
+        if (key is null)
+        {
+            return;
+        }
+
+        try
+        {
+            key.DeleteValue(valueName, throwOnMissingValue: false);
+        }
+        catch (ArgumentException)
+        {
+            // Missing value — already gone.
+        }
+    }
 }

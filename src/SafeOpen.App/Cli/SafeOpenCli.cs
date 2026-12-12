@@ -3,6 +3,7 @@ using SafeOpen.App.Registry;
 using SafeOpen.App.Scanning;
 using SafeOpen.App.Ui;
 using SafeOpen.Core.Abstractions;
+using SafeOpen.Core.Autostart;
 using SafeOpen.Core.ContextMenu;
 using SafeOpen.Core.Detection;
 using SafeOpen.Core.Hashing;
@@ -19,6 +20,7 @@ namespace SafeOpen.App.Cli;
 /// <summary>
 /// CLI: SafeOpen.exe [--dry-run] [--scan] [--no-sort] &lt;file&gt;
 ///      | --set-vt-key | --install | --uninstall | --undo [--list]
+///      | --autostart on|off | --watch (handled in Program)
 /// </summary>
 internal static class SafeOpenCli
 {
@@ -49,6 +51,11 @@ internal static class SafeOpenCli
         if (options.Uninstall)
         {
             return await UninstallContextMenuAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (options.Autostart is not null)
+        {
+            return await SetAutostartAsync(options.Autostart.Value, cancellationToken).ConfigureAwait(false);
         }
 
         if (options.Undo)
@@ -154,9 +161,39 @@ internal static class SafeOpenCli
 
     private static async Task<int> UninstallContextMenuAsync(CancellationToken cancellationToken)
     {
-        IContextMenuInstaller installer = new ContextMenuInstaller(new WindowsRegistry());
+        var registry = new WindowsRegistry();
+        IContextMenuInstaller installer = new ContextMenuInstaller(registry);
         await installer.UninstallAsync(cancellationToken).ConfigureAwait(false);
         Console.WriteLine("Removed SafeOpen context menu keys (HKCU only).");
+
+        var autostart = new AutostartInstaller(registry);
+        await autostart.DisableAsync(cancellationToken).ConfigureAwait(false);
+        Console.WriteLine("Removed SafeOpen autostart Run value (if present).");
+        return 0;
+    }
+
+    private static async Task<int> SetAutostartAsync(bool enable, CancellationToken cancellationToken)
+    {
+        var exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+        {
+            Console.Error.WriteLine("Could not determine the current SafeOpen.exe path.");
+            return 1;
+        }
+
+        var installer = new AutostartInstaller(new WindowsRegistry());
+        if (enable)
+        {
+            await installer.EnableAsync(exePath, cancellationToken).ConfigureAwait(false);
+            Console.WriteLine($"Autostart enabled: \"{exePath}\" --watch");
+            Console.WriteLine(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Run\SafeOpen");
+        }
+        else
+        {
+            await installer.DisableAsync(cancellationToken).ConfigureAwait(false);
+            Console.WriteLine("Autostart disabled (SafeOpen Run value removed).");
+        }
+
         return 0;
     }
 
@@ -422,8 +459,10 @@ internal static class SafeOpenCli
         }
 
         var positional = new List<string>();
-        foreach (var arg in args)
+        for (var i = 0; i < args.Length; i++)
         {
+            var arg = args[i];
+
             if (string.Equals(arg, "--dry-run", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(arg, "-n", StringComparison.OrdinalIgnoreCase))
             {
@@ -473,6 +512,38 @@ internal static class SafeOpenCli
                 continue;
             }
 
+            if (string.Equals(arg, "--watch", StringComparison.OrdinalIgnoreCase))
+            {
+                error = "--watch starts the tray watcher and cannot be combined with other options.";
+                return false;
+            }
+
+            if (string.Equals(arg, "--autostart", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= args.Length)
+                {
+                    error = "--autostart requires on or off.";
+                    return false;
+                }
+
+                i++;
+                var mode = args[i];
+                if (string.Equals(mode, "on", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.Autostart = true;
+                    continue;
+                }
+
+                if (string.Equals(mode, "off", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.Autostart = false;
+                    continue;
+                }
+
+                error = "--autostart requires on or off.";
+                return false;
+            }
+
             if (string.Equals(arg, "--help", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(arg, "-h", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(arg, "/?", StringComparison.OrdinalIgnoreCase))
@@ -495,16 +566,17 @@ internal static class SafeOpenCli
             options.SetVtKey,
             options.Install,
             options.Uninstall,
-            options.Undo
+            options.Undo,
+            options.Autostart is not null
         }.Count(f => f);
 
         if (exclusiveFlags > 1)
         {
-            error = "--install, --uninstall, --undo, and --set-vt-key cannot be combined.";
+            error = "--install, --uninstall, --undo, --autostart, and --set-vt-key cannot be combined.";
             return false;
         }
 
-        if (options.Install || options.Uninstall || options.SetVtKey)
+        if (options.Install || options.Uninstall || options.SetVtKey || options.Autostart is not null)
         {
             if (positional.Count > 0 || options.DryRun || options.ForceScan || options.NoSort || options.UndoList)
             {
@@ -628,6 +700,7 @@ internal static class SafeOpenCli
             SafeOpen — detect, scan, sort, and open a file safely.
 
             Usage:
+              SafeOpen.exe
               SafeOpen.exe <file>
               SafeOpen.exe --dry-run <file>
               SafeOpen.exe --dry-run --scan <file>
@@ -637,6 +710,8 @@ internal static class SafeOpenCli
               SafeOpen.exe --uninstall
               SafeOpen.exe --undo
               SafeOpen.exe --undo --list
+              SafeOpen.exe --watch
+              SafeOpen.exe --autostart on|off
 
             Options:
               --dry-run, -n   Print detection/routing/sort plan without opening.
@@ -644,9 +719,11 @@ internal static class SafeOpenCli
               --scan          With --dry-run, run Defender + VirusTotal and print the verdict.
               --no-sort       Open in place; do not move into the rule sort folder.
               --install       Register the per-user "Safe Open" right-click menu (HKCU).
-              --uninstall     Remove only SafeOpen's context-menu registry keys.
+              --uninstall     Remove SafeOpen's context-menu keys and autostart Run value.
               --undo          Reverse the most recent move that has not been undone.
               --list          With --undo, show the last 20 recorded moves.
+              --watch         Tray icon watching Downloads (scan + notify only; never auto-opens).
+              --autostart     on|off — start --watch with Windows (HKCU Run\SafeOpen). Off by default.
               --set-vt-key    Prompt for a VirusTotal API key (hidden input) and store it with DPAPI.
               --help, -h      Show this help.
             """);
@@ -662,6 +739,7 @@ internal static class SafeOpenCli
         public bool Uninstall { get; set; }
         public bool Undo { get; set; }
         public bool UndoList { get; set; }
+        public bool? Autostart { get; set; }
         public string FilePath { get; set; } = string.Empty;
     }
 }

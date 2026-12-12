@@ -55,4 +55,14 @@ internal sealed class FakeRegistry : IRegistry
 
         return values.TryGetValue(valueName ?? string.Empty, out var value) ? value : null;
     }
+
+    public void DeleteValue(string relativeKeyPath, string valueName)
+    {
+        if (!_keys.TryGetValue(relativeKeyPath, out var values))
+        {
+            return;
+        }
+
+        values.Remove(valueName);
+    }
 }
