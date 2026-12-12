@@ -8,7 +8,7 @@ Personal Windows 10/11 tool that lets you open any file more safely:
 4. **Route** — STL/3MF open in Bambu Studio when configured; everything else uses the shell default
 5. **Sort** — optional move out of Downloads into matching folders (never overwrite; undoable)
 
-This repository is private and intended for Zach’s own use.
+Personal tool for Zach’s own Windows machines. The VirusTotal API key and runtime data stay under `%AppData%\SafeOpen`, never in git.
 
 ## Status
 
@@ -80,4 +80,4 @@ tests/
 
 ## License / privacy
 
-Private personal tool. Keep API keys and `%AppData%\SafeOpen` data off git.
+Personal-use tool. Keep API keys and `%AppData%\SafeOpen` data off git.
