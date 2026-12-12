@@ -74,7 +74,8 @@ internal sealed class DownloadsWatchService : IDisposable
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.LastWrite,
                 Filter = "*.*"
             };
-            _watcher.Created += OnCreatedOrRenamed;
+            _watcher.Created += OnCreated;
+            _watcher.Changed += OnChanged;
             _watcher.Renamed += OnRenamed;
             _watcher.EnableRaisingEvents = true;
         }
@@ -112,7 +113,8 @@ internal sealed class DownloadsWatchService : IDisposable
         if (watcher is not null)
         {
             watcher.EnableRaisingEvents = false;
-            watcher.Created -= OnCreatedOrRenamed;
+            watcher.Created -= OnCreated;
+            watcher.Changed -= OnChanged;
             watcher.Renamed -= OnRenamed;
             watcher.Dispose();
         }
@@ -135,7 +137,10 @@ internal sealed class DownloadsWatchService : IDisposable
     private void OnRenamed(object sender, RenamedEventArgs e) =>
         QueueCandidate(e.FullPath);
 
-    private void OnCreatedOrRenamed(object sender, FileSystemEventArgs e) =>
+    private void OnCreated(object sender, FileSystemEventArgs e) =>
+        QueueCandidate(e.FullPath);
+
+    private void OnChanged(object sender, FileSystemEventArgs e) =>
         QueueCandidate(e.FullPath);
 
     private void QueueCandidate(string path)
@@ -177,6 +182,7 @@ internal sealed class DownloadsWatchService : IDisposable
 
     private async Task ProcessCandidateAsync(string path, CancellationToken cancellationToken)
     {
+        var keepDedupe = false;
         try
         {
             var ready = await _readiness.WaitUntilReadyAsync(path, cancellationToken: cancellationToken)
@@ -195,15 +201,24 @@ internal sealed class DownloadsWatchService : IDisposable
             }
 
             var result = await _processor.ScanOnlyAsync(path, cancellationToken).ConfigureAwait(false);
+            keepDedupe = true;
             ScanCompleted?.Invoke(this, new DownloadScanCompletedEventArgs(result));
         }
         catch (OperationCanceledException)
         {
-            // Shutting down.
+            // Shutting down — leave the cache entry; process is exiting.
+            keepDedupe = true;
         }
         catch (Exception)
         {
-            // Keep the watcher alive; tray hosts can log later if needed.
+            // Keep the watcher alive; allow a later Changed event to retry.
+        }
+        finally
+        {
+            if (!keepDedupe)
+            {
+                _dedupe.Remove(path);
+            }
         }
     }
 }

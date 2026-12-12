@@ -13,6 +13,7 @@ internal sealed class TrayWatcherContext : ApplicationContext
     private readonly SafeOpenFileProcessor _openProcessor = new();
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _pauseItem;
+    private readonly SynchronizationContext _uiContext;
     private MainForm? _mainForm;
     private string? _lastNotifiedPath;
     private bool _exiting;
@@ -20,6 +21,8 @@ internal sealed class TrayWatcherContext : ApplicationContext
     public TrayWatcherContext(WatcherSingleInstance instance, bool showMainWindow)
     {
         _instance = instance ?? throw new ArgumentNullException(nameof(instance));
+        // Captured on the UI thread that constructs the ApplicationContext.
+        _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         _watchService = new DownloadsWatchService();
         _watchService.ScanCompleted += OnScanCompleted;
 
@@ -42,7 +45,7 @@ internal sealed class TrayWatcherContext : ApplicationContext
         _tray.DoubleClick += OnOpenSafeOpen;
 
         _watchService.Start();
-        _tray.Text = $"SafeOpen — watching {_watchService.DownloadsPath}";
+        ApplyWatchingUi(watching: true);
 
         if (showMainWindow)
         {
@@ -53,40 +56,14 @@ internal sealed class TrayWatcherContext : ApplicationContext
     private void OnScanCompleted(object? sender, DownloadScanCompletedEventArgs e)
     {
         var verdict = e.Verdict ?? OpenVerdict.Warn;
-        var name = Path.GetFileName(e.FilePath);
-        var title = verdict switch
-        {
-            OpenVerdict.Clean => "SafeOpen — Clean",
-            OpenVerdict.Warn => "SafeOpen — Warn",
-            OpenVerdict.Block => "SafeOpen — Block",
-            _ => "SafeOpen"
-        };
-
-        var message = $"{verdict}: {name}\nClick to open with SafeOpen (never auto-opens).";
 
         void ShowTip()
         {
             _lastNotifiedPath = e.FilePath;
-            _tray.BalloonTipTitle = title;
-            _tray.BalloonTipText = message;
-            _tray.BalloonTipIcon = verdict switch
-            {
-                OpenVerdict.Clean => ToolTipIcon.Info,
-                OpenVerdict.Warn => ToolTipIcon.Warning,
-                OpenVerdict.Block => ToolTipIcon.Error,
-                _ => ToolTipIcon.None
-            };
-            _tray.ShowBalloonTip(8000);
+            TrayBalloon.ShowScanResult(_tray, e.FilePath, verdict);
         }
 
-        if (_tray.ContextMenuStrip?.InvokeRequired == true)
-        {
-            _tray.ContextMenuStrip.BeginInvoke(ShowTip);
-        }
-        else
-        {
-            ShowTip();
-        }
+        _uiContext.Post(_ => ShowTip(), state: null);
     }
 
     private async void OnBalloonTipClicked(object? sender, EventArgs e)
@@ -139,14 +116,12 @@ internal sealed class TrayWatcherContext : ApplicationContext
         if (_watchService.IsPaused)
         {
             _watchService.Resume();
-            _pauseItem.Text = "Pause watching";
-            _tray.Text = $"SafeOpen — watching {_watchService.DownloadsPath}";
+            ApplyWatchingUi(watching: true);
         }
         else
         {
             _watchService.Pause();
-            _pauseItem.Text = "Resume watching";
-            _tray.Text = "SafeOpen — watching paused";
+            ApplyWatchingUi(watching: false);
         }
     }
 
@@ -179,18 +154,30 @@ internal sealed class TrayWatcherContext : ApplicationContext
                 _watchService.Start();
             }
 
+            ApplyWatchingUi(watching: true);
+        }
+        else
+        {
+            _watchService.Pause();
+            ApplyWatchingUi(watching: false);
+        }
+    }
+
+    internal bool IsWatchingActive => _watchService.IsRunning && !_watchService.IsPaused;
+
+    private void ApplyWatchingUi(bool watching)
+    {
+        if (watching)
+        {
             _pauseItem.Text = "Pause watching";
             _tray.Text = $"SafeOpen — watching {_watchService.DownloadsPath}";
         }
         else
         {
-            _watchService.Pause();
             _pauseItem.Text = "Resume watching";
             _tray.Text = "SafeOpen — watching paused";
         }
     }
-
-    internal bool IsWatchingActive => _watchService.IsRunning && !_watchService.IsPaused;
 
     protected override void Dispose(bool disposing)
     {

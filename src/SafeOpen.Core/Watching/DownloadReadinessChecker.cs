@@ -59,7 +59,7 @@ public sealed class DownloadReadinessChecker
 
         var deadline = _clock.UtcNow + options.Timeout;
         long? lastLength = null;
-        var stableSince = (DateTimeOffset?)null;
+        DateTimeOffset? stableSince = null;
 
         while (_clock.UtcNow < deadline)
         {
@@ -74,7 +74,7 @@ public sealed class DownloadReadinessChecker
             {
                 lastLength = null;
                 stableSince = null;
-                await _clock.Delay(options.PollInterval, cancellationToken).ConfigureAwait(false);
+                await DelayPollAsync().ConfigureAwait(false);
                 continue;
             }
 
@@ -87,7 +87,7 @@ public sealed class DownloadReadinessChecker
             {
                 lastLength = null;
                 stableSince = null;
-                await _clock.Delay(options.PollInterval, cancellationToken).ConfigureAwait(false);
+                await DelayPollAsync().ConfigureAwait(false);
                 continue;
             }
 
@@ -95,7 +95,7 @@ public sealed class DownloadReadinessChecker
             {
                 lastLength = length;
                 stableSince = _clock.UtcNow;
-                await _clock.Delay(options.PollInterval, cancellationToken).ConfigureAwait(false);
+                await DelayPollAsync().ConfigureAwait(false);
                 continue;
             }
 
@@ -105,10 +105,12 @@ public sealed class DownloadReadinessChecker
                 return true;
             }
 
-            await _clock.Delay(options.PollInterval, cancellationToken).ConfigureAwait(false);
+            await DelayPollAsync().ConfigureAwait(false);
         }
 
         return false;
+
+        Task DelayPollAsync() => _clock.Delay(options.PollInterval, cancellationToken);
     }
 
     private static bool TryOpenExclusiveRead(string path)
