@@ -33,6 +33,18 @@ public sealed class SafeOpenRules
     [JsonPropertyName("bambuStudioPath")]
     public string? BambuStudioPath { get; init; }
 
+    /// <summary>
+    /// When true (default), move opened files into their rule target folders.
+    /// Override per invocation with CLI <c>--no-sort</c>.
+    /// Null in JSON means "use default true" (older rules.json files omit the key).
+    /// </summary>
+    [JsonPropertyName("autoSort")]
+    public bool? AutoSort { get; init; }
+
+    /// <summary>Effective auto-sort flag (defaults to true when unset).</summary>
+    [JsonIgnore]
+    public bool AutoSortEnabled => AutoSort ?? true;
+
     [JsonPropertyName("extensions")]
     public IReadOnlyList<ExtensionRule> Extensions { get; init; } = Array.Empty<ExtensionRule>();
 }

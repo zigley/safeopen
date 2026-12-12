@@ -53,6 +53,7 @@ public static class DefaultRulesFactory
         return new SafeOpenRules
         {
             BambuStudioPath = bambu,
+            AutoSort = true, // explicit in freshly written defaults
             Extensions = extensions
         };
     }

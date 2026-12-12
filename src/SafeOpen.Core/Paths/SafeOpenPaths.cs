@@ -8,8 +8,18 @@ public static class SafeOpenPaths
 {
     public const string AppFolderName = "SafeOpen";
     public const string RulesFileName = "rules.json";
-    public const string MoveLogFileName = "move-log.json";
+    public const string MoveLogFileName = "moves.log";
     public const string ApiKeyFileName = "vt.key";
+
+    /// <summary>
+    /// Relative HKCU path for the per-user "Safe Open" shell verb (no admin required).
+    /// Full path: HKCU\Software\Classes\*\shell\SafeOpen
+    /// </summary>
+    public const string ContextMenuShellKey = @"Software\Classes\*\shell\SafeOpen";
+
+    public const string ContextMenuCommandKey = @"Software\Classes\*\shell\SafeOpen\command";
+
+    public const string ContextMenuVerbLabel = "Safe Open";
 
     /// <summary>
     /// Default Bambu Studio install path on Windows (configurable later via rules).

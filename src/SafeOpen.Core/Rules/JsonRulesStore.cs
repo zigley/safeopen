@@ -194,6 +194,13 @@ public sealed class JsonRulesStore : IRulesStore
                     }
                 }
             }
+
+            if (document.RootElement.TryGetProperty("autoSort", out var autoSortElement)
+                && autoSortElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null))
+            {
+                error = "rules.json \"autoSort\" must be a boolean.";
+                return null;
+            }
         }
 
         try
@@ -229,11 +236,14 @@ public sealed class JsonRulesStore : IRulesStore
             .Where(r => !string.IsNullOrEmpty(r.Extension))
             .ToList();
 
+        // Missing autoSort in older rules.json → default true (JsonSerializer already does this
+        // for bool, but keep the intent explicit when callers construct rules manually).
         return new SafeOpenRules
         {
             BambuStudioPath = string.IsNullOrWhiteSpace(rules.BambuStudioPath)
                 ? null
                 : rules.BambuStudioPath.Trim(),
+            AutoSort = rules.AutoSort, // null → AutoSortEnabled treats as true
             Extensions = extensions
         };
     }
