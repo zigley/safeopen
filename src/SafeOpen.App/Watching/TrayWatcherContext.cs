@@ -13,6 +13,7 @@ internal sealed class TrayWatcherContext : ApplicationContext
     private readonly SafeOpenFileProcessor _openProcessor = new();
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _pauseItem;
+    private readonly SynchronizationContext _uiContext;
     private MainForm? _mainForm;
     private string? _lastNotifiedPath;
     private bool _exiting;
@@ -20,6 +21,8 @@ internal sealed class TrayWatcherContext : ApplicationContext
     public TrayWatcherContext(WatcherSingleInstance instance, bool showMainWindow)
     {
         _instance = instance ?? throw new ArgumentNullException(nameof(instance));
+        // Captured on the UI thread that constructs the ApplicationContext.
+        _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         _watchService = new DownloadsWatchService();
         _watchService.ScanCompleted += OnScanCompleted;
 
@@ -60,14 +63,7 @@ internal sealed class TrayWatcherContext : ApplicationContext
             TrayBalloon.ShowScanResult(_tray, e.FilePath, verdict);
         }
 
-        if (_tray.ContextMenuStrip?.InvokeRequired == true)
-        {
-            _tray.ContextMenuStrip.BeginInvoke(ShowTip);
-        }
-        else
-        {
-            ShowTip();
-        }
+        _uiContext.Post(_ => ShowTip(), state: null);
     }
 
     private async void OnBalloonTipClicked(object? sender, EventArgs e)

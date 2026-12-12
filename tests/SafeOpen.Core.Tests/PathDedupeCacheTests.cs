@@ -47,6 +47,20 @@ public sealed class PathDedupeCacheTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PathDedupeCache(0));
     }
 
+    [Fact]
+    public void Remove_allows_path_to_be_added_again()
+    {
+        using var dir = new TempDir();
+        var path = Path.Combine(dir.Path, "retry.pdf");
+        File.WriteAllText(path, "x");
+
+        var cache = new PathDedupeCache(capacity: 8);
+        Assert.True(cache.TryAdd(path));
+        Assert.True(cache.Remove(path));
+        Assert.False(cache.Contains(path));
+        Assert.True(cache.TryAdd(path));
+    }
+
     private sealed class TempDir : IDisposable
     {
         public string Path { get; } = System.IO.Path.Combine(

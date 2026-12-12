@@ -17,11 +17,13 @@ public sealed class MainForm : Form
     private readonly SafeOpenFileProcessor _processor = new();
     private readonly SemaphoreSlim _queue = new(1, 1);
     private readonly TrayWatcherContext? _embeddedWatcher;
+    private readonly CancellationTokenSource _lifetime = new();
 
     private DownloadsWatchService? _ownedWatchService;
     private WatcherSingleInstance? _ownedInstance;
     private NotifyIcon? _ownedTray;
     private string? _lastNotifiedPath;
+    private bool _closing;
 
     public MainForm()
         : this(embeddedWatcher: null, watchDownloadsInitially: false)
@@ -103,14 +105,25 @@ public sealed class MainForm : Form
         Controls.Add(_hint);
         Controls.Add(bottom);
 
-        DragEnter += OnDragEnter;
-        DragDrop += OnDragDrop;
+        // Child controls cover the client area; they must accept drops too.
+        EnableFileDrop(this);
+        EnableFileDrop(_hint);
+        EnableFileDrop(_list);
+        EnableFileDrop(bottom);
+        EnableFileDrop(_status);
         FormClosed += OnFormClosed;
 
         if (watchDownloadsInitially || _embeddedWatcher is not null)
         {
             _watchCheck.Checked = _embeddedWatcher?.IsWatchingActive ?? watchDownloadsInitially;
         }
+    }
+
+    private void EnableFileDrop(Control control)
+    {
+        control.AllowDrop = true;
+        control.DragEnter += OnDragEnter;
+        control.DragDrop += OnDragDrop;
     }
 
     private void OnDragEnter(object? sender, DragEventArgs e)
@@ -123,7 +136,7 @@ public sealed class MainForm : Form
 
     private async void OnDragDrop(object? sender, DragEventArgs e)
     {
-        if (e.Data?.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0)
+        if (_closing || e.Data?.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0)
         {
             return;
         }
@@ -149,9 +162,31 @@ public sealed class MainForm : Form
 
     private async Task EnqueueFileAsync(string path)
     {
-        await _queue.WaitAsync().ConfigureAwait(true);
+        if (_closing)
+        {
+            return;
+        }
+
         try
         {
+            await _queue.WaitAsync(_lifetime.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_closing || IsDisposed)
+            {
+                return;
+            }
+
             SetStatus($"Processing {Path.GetFileName(path)}…");
             // ProcessAsync awaits IO off the UI; warn dialogs marshal back via owner.
             var result = await _processor.ProcessAsync(path, owner: this).ConfigureAwait(true);
@@ -166,14 +201,27 @@ public sealed class MainForm : Form
                 destination);
             SetStatus(result.Message ?? "Done.");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            AppendRow(Path.GetFileName(path), "?", "—", ex.Message);
-            SetStatus(ex.Message);
+            if (!_closing && !IsDisposed)
+            {
+                AppendRow(Path.GetFileName(path), "?", "—", ex.Message);
+                SetStatus(ex.Message);
+            }
         }
         finally
         {
-            _queue.Release();
+            try
+            {
+                if (!_closing)
+                {
+                    _queue.Release();
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                // Form is closing.
+            }
         }
     }
 
@@ -330,12 +378,16 @@ public sealed class MainForm : Form
 
     private void OnFormClosed(object? sender, FormClosedEventArgs e)
     {
+        _closing = true;
+        _lifetime.Cancel();
+
         // When hosted by the tray context, closing the window leaves the tray running.
         if (_embeddedWatcher is null)
         {
             StopOwnedWatcher();
         }
 
-        _queue.Dispose();
+        // Do not dispose _queue here — an in-flight EnqueueFileAsync may still Release.
+        _lifetime.Dispose();
     }
 }

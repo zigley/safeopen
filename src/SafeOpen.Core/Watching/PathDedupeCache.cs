@@ -72,4 +72,18 @@ public sealed class PathDedupeCache
             return _set.Contains(key);
         }
     }
+
+    /// <summary>
+    /// Removes a path so it can be offered again (e.g. readiness timed out before scan).
+    /// </summary>
+    public bool Remove(string fullPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        var key = Path.GetFullPath(fullPath.Trim());
+
+        lock (_gate)
+        {
+            return _set.Remove(key);
+        }
+    }
 }
