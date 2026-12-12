@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>SafeOpen.App</RootNamespace>
+    <AssemblyName>SafeOpen</AssemblyName>
+    <ApplicationIcon />
+    <StartupObject>SafeOpen.App.Program</StartupObject>
+    <Description>SafeOpen Windows UI and OS integration.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SafeOpen.Core\SafeOpen.Core.csproj" />
+  </ItemGroup>
+
+</Project>

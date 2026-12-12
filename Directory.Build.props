@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <!-- Allow net8.0-windows projects to restore/build on non-Windows agents. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
