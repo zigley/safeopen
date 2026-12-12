@@ -13,6 +13,7 @@ using SafeOpen.Core.Rules;
 using SafeOpen.Core.Scanning;
 using SafeOpen.Core.Security;
 using SafeOpen.Core.Sorting;
+using SafeOpen.Core.Versioning;
 using SafeOpen.Core.VirusTotal;
 
 namespace SafeOpen.App.Cli;
@@ -20,7 +21,7 @@ namespace SafeOpen.App.Cli;
 /// <summary>
 /// CLI: SafeOpen.exe [--dry-run] [--scan] [--no-sort] &lt;file&gt;
 ///      | --set-vt-key | --install | --uninstall | --undo [--list]
-///      | --autostart on|off | --watch (handled in Program)
+///      | --autostart on|off | --version | --watch (handled in Program)
 /// </summary>
 internal static class SafeOpenCli
 {
@@ -41,6 +42,12 @@ internal static class SafeOpenCli
 
             PrintUsage();
             return 2;
+        }
+
+        if (options.ShowVersion)
+        {
+            Console.WriteLine(SafeOpenVersion.GetDisplayVersion());
+            return 0;
         }
 
         if (options.Install)
@@ -488,6 +495,12 @@ internal static class SafeOpenCli
                 continue;
             }
 
+            if (SafeOpenVersion.IsVersionFlag(arg))
+            {
+                options.ShowVersion = true;
+                continue;
+            }
+
             if (string.Equals(arg, "--install", StringComparison.OrdinalIgnoreCase))
             {
                 options.Install = true;
@@ -567,13 +580,25 @@ internal static class SafeOpenCli
             options.Install,
             options.Uninstall,
             options.Undo,
+            options.ShowVersion,
             options.Autostart is not null
         }.Count(f => f);
 
         if (exclusiveFlags > 1)
         {
-            error = "--install, --uninstall, --undo, --autostart, and --set-vt-key cannot be combined.";
+            error = "--install, --uninstall, --undo, --autostart, --version, and --set-vt-key cannot be combined.";
             return false;
+        }
+
+        if (options.ShowVersion)
+        {
+            if (positional.Count > 0 || options.DryRun || options.ForceScan || options.NoSort || options.UndoList)
+            {
+                error = "--version cannot be combined with a file path or other options.";
+                return false;
+            }
+
+            return true;
         }
 
         if (options.Install || options.Uninstall || options.SetVtKey || options.Autostart is not null)
@@ -712,6 +737,7 @@ internal static class SafeOpenCli
               SafeOpen.exe --undo --list
               SafeOpen.exe --watch
               SafeOpen.exe --autostart on|off
+              SafeOpen.exe --version
 
             Options:
               --dry-run, -n   Print detection/routing/sort plan without opening.
@@ -725,6 +751,7 @@ internal static class SafeOpenCli
               --watch         Tray icon watching Downloads (scan + notify only; never auto-opens).
               --autostart     on|off — start --watch with Windows (HKCU Run\SafeOpen). Off by default.
               --set-vt-key    Prompt for a VirusTotal API key (hidden input) and store it with DPAPI.
+              --version, -V   Print the SafeOpen version and exit.
               --help, -h      Show this help.
             """);
     }
@@ -739,6 +766,7 @@ internal static class SafeOpenCli
         public bool Uninstall { get; set; }
         public bool Undo { get; set; }
         public bool UndoList { get; set; }
+        public bool ShowVersion { get; set; }
         public bool? Autostart { get; set; }
         public string FilePath { get; set; } = string.Empty;
     }

@@ -1,0 +1,73 @@
+name: Release
+
+# Quote "on" so YAML 1.1 does not treat it as boolean true.
+"on":
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, test, publish release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore
+        run: dotnet restore SafeOpen.sln
+
+      - name: Build
+        run: dotnet build SafeOpen.sln -c Release --no-restore
+
+      - name: Test
+        run: dotnet test tests/SafeOpen.Core.Tests/SafeOpen.Core.Tests.csproj -c Release --no-build --verbosity normal
+
+      - name: Publish self-contained win-x64
+        run: dotnet publish src/SafeOpen.App/SafeOpen.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o artifacts/win-x64
+
+      - name: Package zip and SHA256
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Release packaging requires a tag like v1.0.0 (got '$tag'). Push a matching tag or dispatch from that tag ref."
+          }
+
+          $staging = "release-staging"
+          New-Item -ItemType Directory -Force -Path $staging | Out-Null
+          Copy-Item -Force "artifacts/win-x64/SafeOpen.exe" "$staging/SafeOpen.exe"
+          Copy-Item -Force "README.md" "$staging/README.md"
+          if (Test-Path "LICENSE") {
+            Copy-Item -Force "LICENSE" "$staging/LICENSE"
+          }
+
+          $zipName = "SafeOpen-$tag-win-x64.zip"
+          if (Test-Path $zipName) { Remove-Item -Force $zipName }
+          Compress-Archive -Path "$staging/*" -DestinationPath $zipName
+
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $zipName).Hash.ToLowerInvariant()
+          Set-Content -Path SHA256SUMS.txt -Value "$hash  $zipName" -Encoding ascii
+          Write-Host "Created $zipName"
+          Get-Content SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: SafeOpen ${{ github.ref_name }}
+          body_path: docs/release-notes/v1.0.0.md
+          files: |
+            SafeOpen-${{ github.ref_name }}-win-x64.zip
+            SHA256SUMS.txt
+          fail_on_unmatched_files: true
