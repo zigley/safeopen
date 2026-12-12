@@ -75,12 +75,7 @@ internal sealed class SafeOpenFileProcessor
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         if (!File.Exists(filePath))
         {
-            return new FileProcessResult
-            {
-                FilePath = filePath,
-                Message = "File not found.",
-                ExitCode = 1
-            };
+            return NotFound(filePath);
         }
 
         filePath = Path.GetFullPath(filePath);
@@ -115,12 +110,7 @@ internal sealed class SafeOpenFileProcessor
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         if (!File.Exists(filePath))
         {
-            return new FileProcessResult
-            {
-                FilePath = filePath,
-                Message = "File not found.",
-                ExitCode = 1
-            };
+            return NotFound(filePath);
         }
 
         filePath = Path.GetFullPath(filePath);
@@ -133,17 +123,12 @@ internal sealed class SafeOpenFileProcessor
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return new FileProcessResult
-        {
-            FilePath = filePath,
-            DetectedType = signature.DetectedType ?? signature.ClaimedType,
-            ClaimedType = signature.ClaimedType,
-            Verdict = scan.Verdict,
-            Scan = scan,
-            Signature = signature,
-            Message = scan.Summary,
-            ExitCode = 0
-        };
+        return CreateResult(
+            filePath,
+            signature,
+            scan,
+            message: scan.Summary,
+            exitCode: 0);
     }
 
     public async Task<(bool Success, string Message)> UndoLastMoveAsync(
@@ -196,24 +181,17 @@ internal sealed class SafeOpenFileProcessor
         IWin32Window? owner,
         CancellationToken cancellationToken)
     {
-        var detected = signature.DetectedType ?? signature.ClaimedType;
-
         switch (scan.Verdict)
         {
             case OpenVerdict.Clean:
                 if (!route.AllowAutoOpen || route.Kind == RouteKind.DoNotOpen)
                 {
-                    return new FileProcessResult
-                    {
-                        FilePath = scan.FilePath,
-                        DetectedType = detected,
-                        ClaimedType = signature.ClaimedType,
-                        Verdict = scan.Verdict,
-                        Scan = scan,
-                        Signature = signature,
-                        Message = route.Reason ?? "Refusing to open this file automatically.",
-                        ExitCode = 3
-                    };
+                    return CreateResult(
+                        scan.FilePath,
+                        signature,
+                        scan,
+                        message: route.Reason ?? "Refusing to open this file automatically.",
+                        exitCode: 3);
                 }
 
                 return await SortThenLaunchAsync(
@@ -231,18 +209,13 @@ internal sealed class SafeOpenFileProcessor
                 var dialog = ShowWarningDialog(owner, scan);
                 if (dialog != DialogResult.Yes)
                 {
-                    return new FileProcessResult
-                    {
-                        FilePath = scan.FilePath,
-                        DetectedType = detected,
-                        ClaimedType = signature.ClaimedType,
-                        Verdict = scan.Verdict,
-                        Scan = scan,
-                        Signature = signature,
-                        Canceled = true,
-                        Message = "Open canceled.",
-                        ExitCode = 4
-                    };
+                    return CreateResult(
+                        scan.FilePath,
+                        signature,
+                        scan,
+                        message: "Open canceled.",
+                        exitCode: 4,
+                        canceled: true);
                 }
 
                 return await SortThenLaunchAsync(
@@ -258,18 +231,13 @@ internal sealed class SafeOpenFileProcessor
 
             case OpenVerdict.Block:
                 ShowWarningDialog(owner, scan);
-                return new FileProcessResult
-                {
-                    FilePath = scan.FilePath,
-                    DetectedType = detected,
-                    ClaimedType = signature.ClaimedType,
-                    Verdict = scan.Verdict,
-                    Scan = scan,
-                    Signature = signature,
-                    Blocked = true,
-                    Message = "Blocked: file was not opened.",
-                    ExitCode = 5
-                };
+                return CreateResult(
+                    scan.FilePath,
+                    signature,
+                    scan,
+                    message: "Blocked: file was not opened.",
+                    exitCode: 5,
+                    blocked: true);
 
             default:
             {
@@ -288,7 +256,6 @@ internal sealed class SafeOpenFileProcessor
         bool forceOpen,
         CancellationToken cancellationToken)
     {
-        var detected = signature.DetectedType ?? signature.ClaimedType;
         var openRoute = route;
         string? destination = null;
         var plan = _sorter.PlanMove(route.FilePath, route, rules, sortEnabled);
@@ -315,36 +282,60 @@ internal sealed class SafeOpenFileProcessor
         try
         {
             await _launcher.LaunchAsync(openRoute, forceOpen, cancellationToken).ConfigureAwait(false);
-            return new FileProcessResult
-            {
-                FilePath = scan.FilePath,
-                DetectedType = detected,
-                ClaimedType = signature.ClaimedType,
-                Verdict = scan.Verdict,
-                DestinationPath = destination ?? openRoute.FilePath,
-                Opened = true,
-                Scan = scan,
-                Signature = signature,
-                Message = forceOpen ? "Opened (user confirmed)." : "Opened.",
-                ExitCode = 0
-            };
+            return CreateResult(
+                scan.FilePath,
+                signature,
+                scan,
+                message: forceOpen ? "Opened (user confirmed)." : "Opened.",
+                exitCode: 0,
+                destinationPath: destination ?? openRoute.FilePath,
+                opened: true);
         }
         catch (Exception ex)
         {
-            return new FileProcessResult
-            {
-                FilePath = scan.FilePath,
-                DetectedType = detected,
-                ClaimedType = signature.ClaimedType,
-                Verdict = scan.Verdict,
-                DestinationPath = destination,
-                Scan = scan,
-                Signature = signature,
-                Message = $"Failed to open: {ex.Message}",
-                ExitCode = 1
-            };
+            return CreateResult(
+                scan.FilePath,
+                signature,
+                scan,
+                message: $"Failed to open: {ex.Message}",
+                exitCode: 1,
+                destinationPath: destination);
         }
     }
+
+    private static FileProcessResult NotFound(string filePath) =>
+        new()
+        {
+            FilePath = filePath,
+            Message = "File not found.",
+            ExitCode = 1
+        };
+
+    private static FileProcessResult CreateResult(
+        string filePath,
+        FileSignatureResult signature,
+        ScanResult scan,
+        string? message,
+        int exitCode,
+        string? destinationPath = null,
+        bool opened = false,
+        bool canceled = false,
+        bool blocked = false) =>
+        new()
+        {
+            FilePath = filePath,
+            DetectedType = signature.DetectedType ?? signature.ClaimedType,
+            ClaimedType = signature.ClaimedType,
+            Verdict = scan.Verdict,
+            DestinationPath = destinationPath,
+            Opened = opened,
+            Canceled = canceled,
+            Blocked = blocked,
+            Message = message,
+            Scan = scan,
+            Signature = signature,
+            ExitCode = exitCode
+        };
 
     private static RouteDecision WithFilePath(RouteDecision route, string newPath) =>
         new()

@@ -37,7 +37,7 @@ public sealed class PathDedupeCache
 
     /// <summary>
     /// Returns true when <paramref name="fullPath"/> was not already present and was added.
-    /// When at capacity, evicts the oldest entry first.
+    /// When over capacity, evicts the oldest entries until within capacity.
     /// </summary>
     public bool TryAdd(string fullPath)
     {
@@ -46,19 +46,18 @@ public sealed class PathDedupeCache
 
         lock (_gate)
         {
-            if (_set.Contains(key))
+            if (!_set.Add(key))
             {
                 return false;
             }
 
-            while (_set.Count >= _capacity && _order.Count > 0)
+            _order.Enqueue(key);
+            while (_set.Count > _capacity && _order.Count > 0)
             {
                 var oldest = _order.Dequeue();
                 _set.Remove(oldest);
             }
 
-            _set.Add(key);
-            _order.Enqueue(key);
             return true;
         }
     }

@@ -8,12 +8,10 @@ namespace SafeOpen.App.Watching;
 internal sealed class WatcherSingleInstance : IDisposable
 {
     private readonly Mutex _mutex;
-    private readonly bool _owned;
 
-    private WatcherSingleInstance(Mutex mutex, bool owned)
+    private WatcherSingleInstance(Mutex mutex)
     {
         _mutex = mutex;
-        _owned = owned;
     }
 
     /// <summary>
@@ -30,22 +28,19 @@ internal sealed class WatcherSingleInstance : IDisposable
             return false;
         }
 
-        instance = new WatcherSingleInstance(mutex, owned: true);
+        instance = new WatcherSingleInstance(mutex);
         return true;
     }
 
     public void Dispose()
     {
-        if (_owned)
+        try
         {
-            try
-            {
-                _mutex.ReleaseMutex();
-            }
-            catch (ApplicationException)
-            {
-                // Already released.
-            }
+            _mutex.ReleaseMutex();
+        }
+        catch (ApplicationException)
+        {
+            // Already released.
         }
 
         _mutex.Dispose();

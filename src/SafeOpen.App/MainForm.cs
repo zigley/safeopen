@@ -285,42 +285,24 @@ public sealed class MainForm : Form
 
     private void OnOwnedScanCompleted(object? sender, DownloadScanCompletedEventArgs e)
     {
-        void Show()
+        RunOnUi(() =>
         {
             _lastNotifiedPath = e.FilePath;
             var verdict = e.Verdict ?? OpenVerdict.Warn;
             var name = Path.GetFileName(e.FilePath);
             if (_ownedTray is not null)
             {
-                _ownedTray.BalloonTipTitle = $"SafeOpen — {verdict}";
-                _ownedTray.BalloonTipText = $"{verdict}: {name}\nClick to open with SafeOpen (never auto-opens).";
-                _ownedTray.BalloonTipIcon = verdict switch
-                {
-                    OpenVerdict.Clean => ToolTipIcon.Info,
-                    OpenVerdict.Warn => ToolTipIcon.Warning,
-                    OpenVerdict.Block => ToolTipIcon.Error,
-                    _ => ToolTipIcon.None
-                };
-                _ownedTray.ShowBalloonTip(8000);
+                TrayBalloon.ShowScanResult(_ownedTray, e.FilePath, verdict);
             }
 
             AppendRow(name, e.Result.DetectedType ?? "?", verdict.ToString(), "Watched (not opened).");
             SetStatus($"Scanned download: {name} → {verdict}");
-        }
-
-        if (InvokeRequired)
-        {
-            BeginInvoke(Show);
-        }
-        else
-        {
-            Show();
-        }
+        });
     }
 
     private void AppendRow(string file, string type, string verdict, string destination)
     {
-        void Add()
+        RunOnUi(() =>
         {
             var item = new ListViewItem(file);
             item.SubItems.Add(type);
@@ -328,28 +310,21 @@ public sealed class MainForm : Form
             item.SubItems.Add(destination);
             _list.Items.Add(item);
             item.EnsureVisible();
-        }
-
-        if (InvokeRequired)
-        {
-            BeginInvoke(Add);
-        }
-        else
-        {
-            Add();
-        }
+        });
     }
 
-    private void SetStatus(string text)
+    private void SetStatus(string text) =>
+        RunOnUi(() => _status.Text = text);
+
+    private void RunOnUi(Action action)
     {
-        void Apply() => _status.Text = text;
         if (InvokeRequired)
         {
-            BeginInvoke(Apply);
+            BeginInvoke(action);
         }
         else
         {
-            Apply();
+            action();
         }
     }
 
