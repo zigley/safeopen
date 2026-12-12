@@ -9,18 +9,27 @@ namespace SafeOpen.App.Launching;
 /// </summary>
 public sealed class ProcessAppLauncher : IAppLauncher
 {
-    public Task LaunchAsync(RouteDecision decision, CancellationToken cancellationToken = default)
+    public Task LaunchAsync(
+        RouteDecision decision,
+        bool forceOpen = false,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(decision);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!decision.AllowAutoOpen || decision.Kind == RouteKind.DoNotOpen)
+        if (!forceOpen && (!decision.AllowAutoOpen || decision.Kind == RouteKind.DoNotOpen))
         {
             throw new InvalidOperationException(
                 decision.Reason ?? "This file is not allowed to auto-open.");
         }
 
-        switch (decision.Kind)
+        var kind = decision.Kind;
+        if (forceOpen && kind == RouteKind.DoNotOpen)
+        {
+            kind = RouteKind.ShellDefault;
+        }
+
+        switch (kind)
         {
             case RouteKind.ShellDefault:
                 StartShellDefault(decision.FilePath);
@@ -29,10 +38,13 @@ public sealed class ProcessAppLauncher : IAppLauncher
             case RouteKind.ConfiguredApplication:
                 if (string.IsNullOrWhiteSpace(decision.ApplicationPath))
                 {
-                    throw new InvalidOperationException("Configured application path is missing.");
+                    StartShellDefault(decision.FilePath);
+                }
+                else
+                {
+                    StartConfigured(decision.ApplicationPath, decision.FilePath);
                 }
 
-                StartConfigured(decision.ApplicationPath, decision.FilePath);
                 break;
 
             case RouteKind.DoNotOpen:
@@ -41,7 +53,7 @@ public sealed class ProcessAppLauncher : IAppLauncher
 
             default:
             {
-                RouteKind unused = decision.Kind;
+                RouteKind unused = kind;
                 throw new ArgumentOutOfRangeException(nameof(decision), unused, "Unknown route kind.");
             }
         }

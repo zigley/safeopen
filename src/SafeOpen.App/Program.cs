@@ -7,7 +7,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        // CLI path: SafeOpen.exe [--dry-run] <file>
+        // CLI path: SafeOpen.exe [--dry-run] [--scan] <file> | --set-vt-key
         // GUI (drag-drop) arrives in milestone 5; keep the shell window for no-arg launches.
         if (args.Length > 0)
         {
