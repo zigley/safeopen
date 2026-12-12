@@ -40,3 +40,43 @@ jobs:
           name: SafeOpen-win-x64
           path: artifacts/win-x64/SafeOpen.exe
           if-no-files-found: error
+
+  msix:
+    name: Build and smoke-test MSIX
+    runs-on: windows-latest
+    needs: build
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Allow trusted sideload packages
+        shell: pwsh
+        run: |
+          New-Item -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" -Force | Out-Null
+          Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" `
+            -Name AllowAllTrustedApps -Value 1 -Type DWord
+
+      - name: Build and sign MSIX (throwaway cert)
+        shell: pwsh
+        run: |
+          ./packaging/build-msix.ps1 -Configuration Release
+          if (-not (Test-Path artifacts/msix/SafeOpen.msix)) {
+            throw "SafeOpen.msix was not produced."
+          }
+
+      - name: Install and smoke-test MSIX
+        shell: pwsh
+        run: ./packaging/smoke-test-msix.ps1 -MsixPath artifacts/msix/SafeOpen.msix -ExpectedVersion 1.0.0
+
+      - name: Upload SafeOpen MSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: SafeOpen-msix
+          path: artifacts/msix/SafeOpen.msix
+          if-no-files-found: error

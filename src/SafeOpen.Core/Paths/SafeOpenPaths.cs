@@ -23,10 +23,27 @@ public static class SafeOpenPaths
 
     /// <summary>
     /// HKCU Run key for optional start-with-Windows (SafeOpen --watch).
+    /// Unpackaged installs only; packaged mode uses <see cref="StartupTaskId"/>.
     /// </summary>
     public const string AutostartRunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     public const string AutostartValueName = "SafeOpen";
+
+    /// <summary>
+    /// MSIX <c>windows.startupTask</c> TaskId (must match Package.appxmanifest).
+    /// </summary>
+    public const string StartupTaskId = "SafeOpenWatcher";
+
+    /// <summary>
+    /// CLSID for the packaged File Explorer <c>IExplorerCommand</c> handler
+    /// (must match Package.appxmanifest com:Class / desktop5:Verb).
+    /// </summary>
+    public const string ExplorerCommandClsid = "7F3E9A2C-4B81-4D6E-9C15-8A0F2E6D1B47";
+
+    /// <summary>
+    /// App execution alias declared in the MSIX manifest (ends with .exe).
+    /// </summary>
+    public const string AppExecutionAlias = "SafeOpen.exe";
 
     /// <summary>
     /// Named mutex for a single Downloads watcher instance (per user session).

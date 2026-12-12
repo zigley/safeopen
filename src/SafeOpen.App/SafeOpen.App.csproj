@@ -2,7 +2,8 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- windows10 TFM unlocks WinRT StartupTask / AppInstance for packaged mode. -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>SafeOpen.App</RootNamespace>
     <AssemblyName>SafeOpen</AssemblyName>

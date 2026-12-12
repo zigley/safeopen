@@ -142,15 +142,19 @@ Other watcher details:
 Off by default.
 
 ```bash
-SafeOpen.exe --autostart on   # HKCU\...\Run\SafeOpen = "<exe>" --watch
-SafeOpen.exe --autostart off  # removes only SafeOpen's Run value
+SafeOpen.exe --autostart on   # unpackaged: HKCU\...\Run\SafeOpen = "<exe>" --watch
+SafeOpen.exe --autostart off  # unpackaged: removes only SafeOpen's Run value
 ```
 
-`--uninstall` also removes the SafeOpen autostart value (as well as the context-menu keys).
+When running as an **MSIX** package, `--autostart` enables or disables the manifest `windows.startupTask` (`SafeOpenWatcher`) instead of writing the Run key. Windows then launches `SafeOpen.exe` at sign-in; the app detects startup-task activation and starts the Downloads watcher.
+
+`--uninstall` also disables autostart (Run value or startup task). Unpackaged uninstall also removes the HKCU context-menu keys.
 
 ## Right-click “Safe Open” menu
 
-`SafeOpen.exe --install` registers a **per-user** shell verb (no admin) under:
+### Unpackaged (zip / `SafeOpen.exe --install`)
+
+Registers a **per-user** shell verb (no admin) under:
 
 ```text
 HKCU\Software\Classes\*\shell\SafeOpen
@@ -162,9 +166,13 @@ HKCU\Software\Classes\*\shell\SafeOpen
 
 `--uninstall` removes **only** those SafeOpen keys (nothing else under `*\shell`), and removes SafeOpen’s autostart Run value if present.
 
-**Windows 11 note:** the classic `*\shell` verb appears under **Show more options** (or Shift+F10). A top-level Windows 11 context-menu entry needs a packaged `IExplorerCommand` handler, which is out of scope for this personal tool.
+On Windows 11 the classic `*\shell` verb appears under **Show more options** (or Shift+F10).
 
-Re-run `--install` after moving or republishing the exe so the registered path stays correct.
+Re-run `--install` after moving or republishing the unpackaged exe so the registered path stays correct.
+
+### Packaged (MSIX / Store)
+
+The package declares a File Explorer context menu via `desktop4:FileExplorerContextMenus` + `desktop5:ItemType Type="*"` and a COM `IExplorerCommand` handler (`SafeOpen.ShellExtension.dll`). That registration appears in the modern Windows 11 menu and on Windows 10 (1803+). `--install` / `--uninstall` do not write HKCU shell verbs when packaged; remove the package to remove the menu.
 
 ## Sorting
 
@@ -260,20 +268,59 @@ Get a free key at: https://www.virustotal.com/gui/my-apikey
 
 SafeOpen only sends the SHA-256 hash. Privacy: the file bytes never leave your machine for VirusTotal. The Downloads watcher queues VT lookups to respect the per-minute cap without dropping scans.
 
+## Microsoft Store / MSIX packaging
+
+SafeOpen can ship as a full-trust packaged desktop app (MSIX) without dropping core features. The unpackaged zip release path is unchanged.
+
+| Piece | Location |
+|-------|----------|
+| Package manifest | [`packaging/Package.appxmanifest`](packaging/Package.appxmanifest) |
+| Store identity placeholders | [`packaging/StoreIdentity.placeholders.md`](packaging/StoreIdentity.placeholders.md) |
+| Build + self-sign script | [`packaging/build-msix.ps1`](packaging/build-msix.ps1) |
+| Sideload smoke test | [`packaging/smoke-test-msix.ps1`](packaging/smoke-test-msix.ps1) |
+| Explorer command DLL | [`src/SafeOpen.ShellExtension/`](src/SafeOpen.ShellExtension/) |
+
+Local MSIX build (Windows + VS C++ build tools + Windows SDK):
+
+```powershell
+./packaging/build-msix.ps1 -Configuration Release
+./packaging/smoke-test-msix.ps1 -MsixPath artifacts/msix/SafeOpen.msix
+```
+
+CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated in the job (never committed), installs it with `Add-AppxPackage`, smoke-tests `--version` via the app execution alias, checks startup-task + context-menu manifest registrations, and uploads artifact **`SafeOpen-msix`**.
+
+### Partner Center (owner steps; not automated here)
+
+1. Register a free **Individual** developer account at [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com) (ID verification required). See [Open a developer account](https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account).
+2. **New product** → **MSIX or PWA app** → reserve the name **SafeOpen** ([Reserve your app name](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/reserve-your-apps-name)).
+3. Open **Product management → Product identity** and copy values into the manifest ([View product identity details](https://learn.microsoft.com/en-us/windows/apps/publish/view-app-identity-details)):
+   - `Package/Identity/Name` → `Identity/@Name`
+   - `Package/Identity/Publisher` → `Identity/@Publisher` (`CN={GUID}`)
+   - `Package/Properties/PublisherDisplayName` → `PublisherDisplayName`
+4. On submission, justify the restricted capability **`runFullTrust`** (Desktop Bridge / full-trust WinForms desktop app that launches Defender and default apps). Do not enable payments in this packaging PR.
+
+### Runtime notes when packaged
+
+- HKCU shell / Run writes are **not** used; context menu and autostart come from the manifest.
+- `%AppData%\SafeOpen` (`vt.key`, `moves.log`, `rules.json`) is subject to MSIX AppData virtualization (private per-user/per-app copy for new files). Fine for app-private data; cleaned on uninstall.
+- Full-trust (`mediumIL`) can still `Process.Start` `MpCmdRun.exe` and other apps (Bambu Studio / shell default).
+
 ## Layout
 
 ```
 SafeOpen.sln
 Directory.Build.props
 src/
-  SafeOpen.Core/          # Detection, rules, routing, sorting, undo, watch policies, rate limit (testable on Linux)
-  SafeOpen.App/           # WinForms + CLI + tray watcher + Defender + Registry + Process.Start launcher
+  SafeOpen.Core/             # Detection, rules, routing, sorting, undo, packaging switches (testable on Linux)
+  SafeOpen.App/              # WinForms + CLI + tray watcher + Defender + Registry + StartupTask
+  SafeOpen.ShellExtension/   # Native IExplorerCommand DLL for packaged context menus
+packaging/                   # Package.appxmanifest, MSIX build + smoke scripts
 tests/
-  SafeOpen.Core.Tests/    # xUnit (temp dirs; fake clocks/registry; Windows-only facts skip on Linux)
+  SafeOpen.Core.Tests/       # xUnit (temp dirs; fake clocks/registry; Windows-only facts skip on Linux)
 .github/workflows/
-  ci.yml                  # windows-latest: restore, build, test, publish artifact
-  release.yml             # tag v*.*.*: test, publish zip + SHA256, GitHub Release
-docs/release-notes/       # Release body markdown (e.g. v1.0.0.md)
+  ci.yml                     # windows-latest: build/test/publish exe + MSIX artifact
+  release.yml                # tag v*.*.*: test, publish zip + SHA256, GitHub Release
+docs/release-notes/          # Release body markdown (e.g. v1.0.0.md)
 ```
 
 ## License / privacy

@@ -1,5 +1,7 @@
 using SafeOpen.App.Cli;
+using SafeOpen.App.Packaging;
 using SafeOpen.App.Watching;
+using SafeOpen.Core.Packaging;
 
 namespace SafeOpen.App;
 
@@ -8,6 +10,14 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Packaged startupTask launches SafeOpen.exe with no argv; route to the watcher.
+        if (args.Length == 0
+            && PackageEnvironment.Instance.IsPackaged
+            && PackagedActivation.IsStartupTaskActivation())
+        {
+            return RunWatcher();
+        }
+
         // CLI / watcher / autostart when args are present; otherwise the drag-drop window.
         if (args.Length > 0)
         {

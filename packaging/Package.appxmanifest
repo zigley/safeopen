@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  STORE_IDENTITY_PLACEHOLDERS
+  Replace Identity Name / Publisher / PublisherDisplayName with Partner Center
+  Product identity values before Store submission. See StoreIdentity.placeholders.md
+  and https://learn.microsoft.com/en-us/windows/apps/publish/view-app-identity-details
+
+  CI sideload signing uses Publisher CN=SafeOpen Test (must match the throwaway cert).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap10 desktop desktop4 desktop5 com rescap">
+
+  <!-- STORE_IDENTITY: Partner Center Package/Identity/Name + Publisher -->
+  <Identity
+    Name="SafeOpen.Placeholder"
+    Publisher="CN=SafeOpen Test"
+    Version="1.0.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>SafeOpen</DisplayName>
+    <!-- STORE_IDENTITY: Partner Center Package/Properties/PublisherDisplayName -->
+    <PublisherDisplayName>SafeOpen Placeholder Publisher</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Detect, scan, sort, and open files more safely.</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application
+      Id="SafeOpen"
+      Executable="SafeOpen.exe"
+      EntryPoint="Windows.FullTrustApplication"
+      uap10:RuntimeBehavior="packagedClassicApp"
+      uap10:TrustLevel="mediumIL">
+      <uap:VisualElements
+        DisplayName="SafeOpen"
+        Description="Detect, scan, sort, and open files more safely."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- CLI / context-menu launch via alias (stable name on PATH). -->
+        <uap3:Extension
+          Category="windows.appExecutionAlias"
+          Executable="SafeOpen.exe"
+          EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="SafeOpen.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+
+        <!-- Autostart: replaces HKCU Run when packaged. -->
+        <desktop:Extension
+          Category="windows.startupTask"
+          Executable="SafeOpen.exe"
+          EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask
+            TaskId="SafeOpenWatcher"
+            Enabled="false"
+            DisplayName="SafeOpen Downloads watcher" />
+        </desktop:Extension>
+
+        <!-- Packaged COM server for IExplorerCommand (out-of-proc surrogate). -->
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="SafeOpen Explorer Command">
+              <com:Class
+                Id="7F3E9A2C-4B81-4D6E-9C15-8A0F2E6D1B47"
+                Path="SafeOpen.ShellExtension.dll"
+                ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+
+        <!-- File Explorer context menu for all files (Win10 1803+ / Win11 modern menu). -->
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb
+                Id="SafeOpen"
+                Clsid="7F3E9A2C-4B81-4D6E-9C15-8A0F2E6D1B47" />
+            </desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Required for full-trust packaged desktop (Win32) apps. Justify in Partner Center. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
