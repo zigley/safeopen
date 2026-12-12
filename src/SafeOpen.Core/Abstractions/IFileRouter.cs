@@ -3,11 +3,15 @@ using SafeOpen.Core.Models;
 namespace SafeOpen.Core.Abstractions;
 
 /// <summary>
-/// Decides which application should open a file based on rules.
+/// Decides which application should open a file based on detection + rules.
 /// </summary>
 public interface IFileRouter
 {
-    Task<RouteDecision> DecideAsync(string filePath, SafeOpenRules rules, CancellationToken cancellationToken = default);
+    Task<RouteDecision> DecideAsync(
+        string filePath,
+        FileSignatureResult signature,
+        SafeOpenRules rules,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

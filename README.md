@@ -12,12 +12,12 @@ Personal tool for Zach’s own Windows machines. The VirusTotal API key and runt
 
 ## Status
 
-**Milestone 1 — Scaffold** (this branch): solution layout, stub interfaces, one real unit test, and CI that publishes a Windows exe artifact.
+**Milestone 2 — Detect and route**: file signature detection, `rules.json`, routing decisions, and a minimal CLI (`--dry-run` supported). Scanning and Downloads moves arrive later.
 
 | Milestone | Focus |
 |-----------|--------|
-| 1 | Scaffold (current) |
-| 2 | Detect and route |
+| 1 | Scaffold |
+| 2 | Detect and route (current) |
 | 3 | Scan (Defender + VirusTotal + DPAPI key store) |
 | 4 | Right-click menu and Downloads sorting |
 | 5 | Drag-drop window and Downloads watcher |
@@ -38,21 +38,54 @@ dotnet test tests/SafeOpen.Core.Tests/SafeOpen.Core.Tests.csproj -c Release --no
 
 On non-Windows machines, `Directory.Build.props` sets `EnableWindowsTargeting=true` so the `net8.0-windows` WinForms project can restore and compile. You still need Windows to execute `SafeOpen.exe`.
 
-### Run (Windows)
+## Publish (Windows exe)
 
-```bash
-dotnet run --project src/SafeOpen.App/SafeOpen.App.csproj -c Release
-```
-
-Or publish a self-contained single-file binary:
+Verified local publish command (self-contained single-file `win-x64`):
 
 ```bash
 dotnet publish src/SafeOpen.App/SafeOpen.App.csproj -c Release -r win-x64 \
   --self-contained true \
   -p:PublishSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true \
+  -p:DebugType=None \
+  -p:DebugSymbols=false \
   -o artifacts/win-x64
 ```
+
+The executable lands at:
+
+```text
+artifacts/win-x64/SafeOpen.exe
+```
+
+### Run / CLI (Windows)
+
+```bash
+# GUI shell window (drag-drop comes in milestone 5)
+SafeOpen.exe
+
+# Detect + route + open (no scanning yet — milestone 3)
+SafeOpen.exe C:\Users\You\Downloads\model.stl
+
+# Print detection and routing without opening anything
+SafeOpen.exe --dry-run C:\Users\You\Downloads\invoice.pdf
+```
+
+`--dry-run` (alias `-n`) prints claimed type, detected type, mismatch/high-risk flags, chosen opener, and the planned sort folder. It does **not** move files (sorting is milestone 4) and does **not** launch an app.
+
+## Configuration (`rules.json`)
+
+On first run, SafeOpen writes `%AppData%\SafeOpen\rules.json` with defaults:
+
+| Extensions | Opener | Sort folder |
+|------------|--------|-------------|
+| `.stl`, `.3mf` | Bambu Studio (`C:\Program Files\Bambu Studio\bambu-studio.exe`, else shell default) | `Documents\3D Prints` |
+| `.pdf` | shell default | `Documents\PDFs` |
+| images (`.jpg`/`.jpeg`/`.png`/`.gif`/`.webp`/`.bmp`) | shell default | `Pictures\SafeOpen` |
+| Office (`.doc`/`.docx`/`.xls`/`.xlsx`/`.ppt`/`.pptx`) | shell default | `Documents\Office` |
+| archives (`.zip`/`.7z`/`.rar`/`.tar`/`.gz`) | shell default | `Downloads\Archives` |
+
+Executables and scripts are never auto-opened or auto-sorted. If `rules.json` is missing or invalid JSON, SafeOpen reports the error and continues with built-in defaults (no crash).
 
 ## VirusTotal API key
 
@@ -62,7 +95,7 @@ For local **dev/test overrides only**, see [`.env.example`](.env.example) (`VIRU
 
 ## Right-click “Safe Open” menu
 
-> **Coming in milestone 4.** Per-user install under `HKCU\Software\Classes\*\shell` (no admin), plus install/uninstall commands. Not available in the scaffold.
+> **Coming in milestone 4.** Per-user install under `HKCU\Software\Classes\*\shell` (no admin), plus install/uninstall commands.
 
 ## Layout
 
@@ -70,14 +103,14 @@ For local **dev/test overrides only**, see [`.env.example`](.env.example) (`VIRU
 SafeOpen.sln
 Directory.Build.props
 src/
-  SafeOpen.Core/          # Platform-neutral logic & interfaces (testable on Linux)
-  SafeOpen.App/           # WinForms exe (net8.0-windows) + Windows integration
+  SafeOpen.Core/          # Detection, rules, routing (testable on Linux)
+  SafeOpen.App/           # WinForms + CLI + Process.Start launcher
 tests/
-  SafeOpen.Core.Tests/    # xUnit
+  SafeOpen.Core.Tests/    # xUnit (synthetic sample files only)
 .github/workflows/
   ci.yml                  # windows-latest: restore, build, test, publish artifact
 ```
 
 ## License / privacy
 
-Personal-use tool. Keep API keys and `%AppData%\SafeOpen` data off git.
+Personal-use tool. Keep API keys and `%AppData%\SafeOpen` data off git. This repository is **public** — never commit secrets or personal info.
