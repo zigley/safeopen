@@ -44,6 +44,11 @@ jobs:
             throw "Release packaging requires a tag like v1.0.0 (got '$tag'). Push a matching tag or dispatch from that tag ref."
           }
 
+          $notesPath = "docs/release-notes/$tag.md"
+          if (-not (Test-Path $notesPath)) {
+            throw "Missing release notes file: $notesPath (add docs/release-notes/<tag>.md before tagging)."
+          }
+
           $staging = "release-staging"
           New-Item -ItemType Directory -Force -Path $staging | Out-Null
           Copy-Item -Force "artifacts/win-x64/SafeOpen.exe" "$staging/SafeOpen.exe"
@@ -66,7 +71,7 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: SafeOpen ${{ github.ref_name }}
-          body_path: docs/release-notes/v1.0.0.md
+          body_path: docs/release-notes/${{ github.ref_name }}.md
           files: |
             SafeOpen-${{ github.ref_name }}-win-x64.zip
             SHA256SUMS.txt
