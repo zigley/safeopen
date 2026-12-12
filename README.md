@@ -12,13 +12,13 @@ Personal tool for Zach’s own Windows machines. The VirusTotal API key and runt
 
 ## Status
 
-**Milestone 2 — Detect and route**: file signature detection, `rules.json`, routing decisions, and a minimal CLI (`--dry-run` supported). Scanning and Downloads moves arrive later.
+**Milestone 3 — Scan**: Windows Defender single-file scan, VirusTotal SHA-256 lookup, DPAPI key store, verdict combiner (Clean / Warn / Block), and a WinForms confirm dialog.
 
 | Milestone | Focus |
 |-----------|--------|
 | 1 | Scaffold |
-| 2 | Detect and route (current) |
-| 3 | Scan (Defender + VirusTotal + DPAPI key store) |
+| 2 | Detect and route |
+| 3 | Scan (Defender + VirusTotal + DPAPI key store) — **current** |
 | 4 | Right-click menu and Downloads sorting |
 | 5 | Drag-drop window and Downloads watcher |
 | 6 | Release polish |
@@ -64,14 +64,44 @@ artifacts/win-x64/SafeOpen.exe
 # GUI shell window (drag-drop comes in milestone 5)
 SafeOpen.exe
 
-# Detect + route + open (no scanning yet — milestone 3)
+# Detect + scan + route + open
 SafeOpen.exe C:\Users\You\Downloads\model.stl
 
-# Print detection and routing without opening anything
+# Print detection and routing without opening or scanning
 SafeOpen.exe --dry-run C:\Users\You\Downloads\invoice.pdf
+
+# Dry-run that also scans and prints the verdict (still does not open)
+SafeOpen.exe --dry-run --scan C:\Users\You\Downloads\invoice.pdf
+
+# Store a VirusTotal API key (hidden console input; DPAPI CurrentUser)
+SafeOpen.exe --set-vt-key
 ```
 
-`--dry-run` (alias `-n`) prints claimed type, detected type, mismatch/high-risk flags, chosen opener, and the planned sort folder. It does **not** move files (sorting is milestone 4) and does **not** launch an app.
+`--dry-run` (alias `-n`) prints claimed type, detected type, mismatch/high-risk flags, chosen opener, and the planned sort folder. It does **not** move files (sorting is milestone 4), does **not** launch an app, and does **not** scan unless `--scan` is also passed.
+
+## Scanning
+
+On a normal open (and on `--dry-run --scan`), SafeOpen:
+
+1. Computes a local **SHA-256** of the file.
+2. Runs **Windows Defender** via `MpCmdRun.exe -Scan -ScanType 3 -File <path> -DisableRemediation` (120s timeout). It prefers the newest `%ProgramData%\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe`, then `%ProgramFiles%\Windows Defender\MpCmdRun.exe`.
+3. Optionally looks up the hash on **VirusTotal** (`GET /api/v3/files/{sha256}` with `x-apikey`). **Only the hash is sent** — the file is never uploaded.
+4. Combines signals into a verdict:
+   - **Clean** — open via the existing route
+   - **Warn** — suspicious VT hits, Defender could-not-scan, or a high-risk type mismatch; WinForms dialog with **Do not open** (default) and **Open anyway**
+   - **Block** — Defender threat or VT `malicious >= 1`; dialog shows reasons + SHA-256 but **never** offers open
+
+Defender exit codes: `0` = clean, `2` = threat found, anything else (or a missing exe) = could not scan → **Warn**.
+
+VirusTotal `404` means the hash is unknown — treated as **no data** (not clean, not bad). Missing API key skips VT. `401` / `429` / network errors are handled without crashing.
+
+### Manual EICAR test (Windows only)
+
+Do **not** commit an EICAR file. To exercise Defender by hand:
+
+1. Create a new text file whose **entire contents** are the standard EICAR test string (the well-known `X5O!P%@AP...` line from [eicar.org](https://www.eicar.org/download-anti-malware-testfile/)).
+2. Save it (for example as `eicar.com`) and run `SafeOpen.exe --dry-run --scan <path>`.
+3. **Expected:** Windows Defender detects and typically **quarantines** the file. SafeOpen should report a Defender threat / **Block** verdict. Quarantine is normal for EICAR.
 
 ## Configuration (`rules.json`)
 
@@ -89,9 +119,24 @@ Executables and scripts are never auto-opened or auto-sorted. If `rules.json` is
 
 ## VirusTotal API key
 
-The app will store your VirusTotal API key with **Windows DPAPI (CurrentUser)** under `%AppData%\SafeOpen` — never in the repo.
+Store your key with Windows DPAPI (CurrentUser):
 
-For local **dev/test overrides only**, see [`.env.example`](.env.example) (`VIRUSTOTAL_API_KEY`). Do not commit a real key.
+```bash
+SafeOpen.exe --set-vt-key
+```
+
+The key is written to `%AppData%\SafeOpen\vt.key` (encrypted). The prompt uses **hidden console input** — never pass the key on the command line, and never commit or log a real key.
+
+Optional **dev/test override** (takes precedence over the stored key): set `VIRUSTOTAL_API_KEY` in the environment. See [`.env.example`](.env.example).
+
+Get a free key at: https://www.virustotal.com/gui/my-apikey
+
+### VirusTotal free public API limits
+
+- **4 lookups per minute**
+- **500 lookups per day**
+
+SafeOpen only sends the SHA-256 hash. Privacy: the file bytes never leave your machine for VirusTotal.
 
 ## Right-click “Safe Open” menu
 
@@ -103,14 +148,14 @@ For local **dev/test overrides only**, see [`.env.example`](.env.example) (`VIRU
 SafeOpen.sln
 Directory.Build.props
 src/
-  SafeOpen.Core/          # Detection, rules, routing (testable on Linux)
-  SafeOpen.App/           # WinForms + CLI + Process.Start launcher
+  SafeOpen.Core/          # Detection, rules, routing, scan verdicts, VT client (testable on Linux)
+  SafeOpen.App/           # WinForms + CLI + Defender MpCmdRun + Process.Start launcher
 tests/
-  SafeOpen.Core.Tests/    # xUnit (synthetic sample files only)
+  SafeOpen.Core.Tests/    # xUnit (synthetic sample files only; no EICAR committed)
 .github/workflows/
   ci.yml                  # windows-latest: restore, build, test, publish artifact
 ```
 
 ## License / privacy
 
-Personal-use tool. Keep API keys and `%AppData%\SafeOpen` data off git. This repository is **public** — never commit secrets or personal info.
+Personal-use tool. Keep API keys and `%AppData%\SafeOpen` data off git. This repository is **public** — never commit secrets or personal info. VirusTotal receives **only** the file hash when a key is configured.

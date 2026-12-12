@@ -7,4 +7,12 @@
     <Description>Platform-neutral SafeOpen logic (signatures, rules, routing, sorting).</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SafeOpen.Core.Tests" />
+  </ItemGroup>
+
 </Project>

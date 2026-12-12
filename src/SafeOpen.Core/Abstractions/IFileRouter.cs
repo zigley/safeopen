@@ -19,5 +19,12 @@ public interface IFileRouter
 /// </summary>
 public interface IAppLauncher
 {
-    Task LaunchAsync(RouteDecision decision, CancellationToken cancellationToken = default);
+    /// <param name="forceOpen">
+    /// When true, open even if the route refused auto-open (user confirmed "Open anyway").
+    /// DoNotOpen routes fall back to the shell default association.
+    /// </param>
+    Task LaunchAsync(
+        RouteDecision decision,
+        bool forceOpen = false,
+        CancellationToken cancellationToken = default);
 }

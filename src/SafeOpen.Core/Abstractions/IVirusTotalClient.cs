@@ -7,5 +7,5 @@ namespace SafeOpen.Core.Abstractions;
 /// </summary>
 public interface IVirusTotalClient
 {
-    Task<VirusTotalLookupStatus> LookupHashAsync(string sha256, CancellationToken cancellationToken = default);
+    Task<VirusTotalLookupResult> LookupHashAsync(string sha256, CancellationToken cancellationToken = default);
 }

@@ -9,6 +9,6 @@ public sealed class SafeOpenPathsTests
     {
         Assert.Equal("SafeOpen", SafeOpenPaths.AppFolderName);
         Assert.Equal("rules.json", SafeOpenPaths.RulesFileName);
-        Assert.Equal("virustotal.key", SafeOpenPaths.ApiKeyFileName);
+        Assert.Equal("vt.key", SafeOpenPaths.ApiKeyFileName);
     }
 }

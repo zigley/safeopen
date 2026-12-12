@@ -9,7 +9,7 @@ public static class SafeOpenPaths
     public const string AppFolderName = "SafeOpen";
     public const string RulesFileName = "rules.json";
     public const string MoveLogFileName = "move-log.json";
-    public const string ApiKeyFileName = "virustotal.key";
+    public const string ApiKeyFileName = "vt.key";
 
     /// <summary>
     /// Default Bambu Studio install path on Windows (configurable later via rules).
