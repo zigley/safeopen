@@ -6,20 +6,20 @@ Personal Windows 10/11 tool that lets you open any file more safely:
 2. **Scan** — Windows Defender on that one file, then a VirusTotal hash lookup (hash only; never uploads the file)
 3. **Warn** — flagged files need an explicit **Open anyway**
 4. **Route** — STL/3MF open in Bambu Studio when configured; everything else uses the shell default
-5. **Sort** — optional move out of Downloads into matching folders (never overwrite; undoable)
+5. **Sort** — optional move into matching folders (never overwrite; undoable)
 
 Personal tool for Zach’s own Windows machines. The VirusTotal API key and runtime data stay under `%AppData%\SafeOpen`, never in git.
 
 ## Status
 
-**Milestone 3 — Scan**: Windows Defender single-file scan, VirusTotal SHA-256 lookup, DPAPI key store, verdict combiner (Clean / Warn / Block), and a WinForms confirm dialog.
+**Milestone 4 — Right-click menu, folder sorting, undo**: per-user HKCU context menu, collision-safe sorting after Clean / Open anyway, and `moves.log` undo.
 
 | Milestone | Focus |
 |-----------|--------|
 | 1 | Scaffold |
 | 2 | Detect and route |
-| 3 | Scan (Defender + VirusTotal + DPAPI key store) — **current** |
-| 4 | Right-click menu and Downloads sorting |
+| 3 | Scan (Defender + VirusTotal + DPAPI key store) |
+| 4 | Right-click menu, sorting, undo — **current** |
 | 5 | Drag-drop window and Downloads watcher |
 | 6 | Release polish |
 
@@ -64,20 +64,73 @@ artifacts/win-x64/SafeOpen.exe
 # GUI shell window (drag-drop comes in milestone 5)
 SafeOpen.exe
 
-# Detect + scan + route + open
+# Detect + scan + sort + open
 SafeOpen.exe C:\Users\You\Downloads\model.stl
 
-# Print detection and routing without opening or scanning
+# Print detection/routing/sort plan without opening or scanning
 SafeOpen.exe --dry-run C:\Users\You\Downloads\invoice.pdf
 
-# Dry-run that also scans and prints the verdict (still does not open)
+# Dry-run that also scans and prints the verdict (still does not open or sort)
 SafeOpen.exe --dry-run --scan C:\Users\You\Downloads\invoice.pdf
+
+# Open in place (skip sorting for this run)
+SafeOpen.exe --no-sort C:\Users\You\Downloads\invoice.pdf
 
 # Store a VirusTotal API key (hidden console input; DPAPI CurrentUser)
 SafeOpen.exe --set-vt-key
+
+# Right-click menu (per-user HKCU; no admin)
+SafeOpen.exe --install
+SafeOpen.exe --uninstall
+
+# Undo the most recent sort move / list recent moves
+SafeOpen.exe --undo
+SafeOpen.exe --undo --list
 ```
 
-`--dry-run` (alias `-n`) prints claimed type, detected type, mismatch/high-risk flags, chosen opener, and the planned sort folder. It does **not** move files (sorting is milestone 4), does **not** launch an app, and does **not** scan unless `--scan` is also passed.
+`--dry-run` (alias `-n`) prints claimed type, detected type, mismatch/high-risk flags, chosen opener, and the planned sort path. It does **not** move files, does **not** launch an app, and does **not** scan unless `--scan` is also passed.
+
+## Right-click “Safe Open” menu
+
+`SafeOpen.exe --install` registers a **per-user** shell verb (no admin) under:
+
+```text
+HKCU\Software\Classes\*\shell\SafeOpen
+```
+
+- **MUIVerb** = `Safe Open`
+- **Icon** = full path to the current `SafeOpen.exe`
+- **command** = `"<exe path>" "%1"`
+
+`--uninstall` removes **only** those SafeOpen keys (nothing else under `*\shell`).
+
+**Windows 11 note:** the classic `*\shell` verb appears under **Show more options** (or Shift+F10). A top-level Windows 11 context-menu entry needs a packaged `IExplorerCommand` handler, which is out of scope for this personal tool.
+
+Re-run `--install` after moving or republishing the exe so the registered path stays correct.
+
+## Sorting
+
+After a **Clean** verdict (or **Open anyway** on Warn), SafeOpen moves the file into the rule’s `targetFolder` from `rules.json`, then opens it from the new location.
+
+- Creates the destination folder if it is missing.
+- Never overwrites: on a name clash uses `name (1).ext`, `name (2).ext`, …
+- Never moves executables, scripts, Block verdicts, or files already inside their target folder.
+- `rules.json` flag **`autoSort`** defaults to **true**. Set `"autoSort": false` to disable sorting globally.
+- CLI **`--no-sort`** opens in place for that run only.
+- If `File.Move` fails (locked file, permissions, cross-volume), SafeOpen falls back to **copy + delete** only when the copy verifies by **size and SHA-256**. Otherwise it opens in place and prints the error — it will not delete the original without a verified copy.
+
+## Undo
+
+Every successful move is appended to `%AppData%\SafeOpen\moves.log` as JSON lines:
+
+```json
+{"timestamp":"2026-12-12T19:00:00.0000000Z","from":"...","to":"...","sha256":"...","undone":false}
+```
+
+- `SafeOpen.exe --undo` reverses the most recent move that has not already been undone.
+- `SafeOpen.exe --undo --list` shows the last 20 entries (newest first).
+- Undo **refuses** if something now exists at the original path, or if the file’s SHA-256 changed — and explains why.
+- Undone entries are **marked** (`"undone": true`); log lines are never deleted.
 
 ## Scanning
 
@@ -87,9 +140,9 @@ On a normal open (and on `--dry-run --scan`), SafeOpen:
 2. Runs **Windows Defender** via `MpCmdRun.exe -Scan -ScanType 3 -File <path> -DisableRemediation` (120s timeout). It prefers the newest `%ProgramData%\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe`, then `%ProgramFiles%\Windows Defender\MpCmdRun.exe`.
 3. Optionally looks up the hash on **VirusTotal** (`GET /api/v3/files/{sha256}` with `x-apikey`). **Only the hash is sent** — the file is never uploaded.
 4. Combines signals into a verdict:
-   - **Clean** — open via the existing route
+   - **Clean** — sort (if enabled) then open via the existing route
    - **Warn** — suspicious VT hits, Defender could-not-scan, or a high-risk type mismatch; WinForms dialog with **Do not open** (default) and **Open anyway**
-   - **Block** — Defender threat or VT `malicious >= 1`; dialog shows reasons + SHA-256 but **never** offers open
+   - **Block** — Defender threat or VT `malicious >= 1`; dialog shows reasons + SHA-256 but **never** offers open or sort
 
 Defender exit codes: `0` = clean, `2` = threat found, anything else (or a missing exe) = could not scan → **Warn**.
 
@@ -115,7 +168,17 @@ On first run, SafeOpen writes `%AppData%\SafeOpen\rules.json` with defaults:
 | Office (`.doc`/`.docx`/`.xls`/`.xlsx`/`.ppt`/`.pptx`) | shell default | `Documents\Office` |
 | archives (`.zip`/`.7z`/`.rar`/`.tar`/`.gz`) | shell default | `Downloads\Archives` |
 
-Executables and scripts are never auto-opened or auto-sorted. If `rules.json` is missing or invalid JSON, SafeOpen reports the error and continues with built-in defaults (no crash).
+Top-level flag:
+
+```json
+{
+  "autoSort": true,
+  "bambuStudioPath": "C:\\Program Files\\Bambu Studio\\bambu-studio.exe",
+  "extensions": [ ... ]
+}
+```
+
+Executables and scripts are never auto-opened or auto-sorted. If `rules.json` is missing or invalid JSON, SafeOpen reports the error and continues with built-in defaults (no crash). Older rules files that omit `autoSort` keep sorting enabled.
 
 ## VirusTotal API key
 
@@ -138,20 +201,16 @@ Get a free key at: https://www.virustotal.com/gui/my-apikey
 
 SafeOpen only sends the SHA-256 hash. Privacy: the file bytes never leave your machine for VirusTotal.
 
-## Right-click “Safe Open” menu
-
-> **Coming in milestone 4.** Per-user install under `HKCU\Software\Classes\*\shell` (no admin), plus install/uninstall commands.
-
 ## Layout
 
 ```
 SafeOpen.sln
 Directory.Build.props
 src/
-  SafeOpen.Core/          # Detection, rules, routing, scan verdicts, VT client (testable on Linux)
-  SafeOpen.App/           # WinForms + CLI + Defender MpCmdRun + Process.Start launcher
+  SafeOpen.Core/          # Detection, rules, routing, sorting, undo, context-menu logic (testable on Linux)
+  SafeOpen.App/           # WinForms + CLI + Defender + Registry + Process.Start launcher
 tests/
-  SafeOpen.Core.Tests/    # xUnit (synthetic sample files only; no EICAR committed)
+  SafeOpen.Core.Tests/    # xUnit (temp dirs for moves; fake registry; Windows-only facts skip on Linux)
 .github/workflows/
   ci.yml                  # windows-latest: restore, build, test, publish artifact
 ```

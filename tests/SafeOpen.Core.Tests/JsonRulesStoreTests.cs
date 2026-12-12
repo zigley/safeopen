@@ -39,6 +39,55 @@ public sealed class JsonRulesStoreTests
             Assert.Contains(result.Rules.Extensions, r => r.Extension == "zip"
                 && r.TargetFolder is not null
                 && r.TargetFolder.EndsWith(Path.Combine("Archives"), StringComparison.Ordinal));
+            Assert.True(result.Rules.AutoSortEnabled);
+            Assert.True(result.Rules.AutoSort);
+        }
+        finally
+        {
+            DeleteTempDir(dir);
+        }
+    }
+
+    [Fact]
+    public async Task Missing_autoSort_defaults_to_enabled()
+    {
+        var dir = CreateTempDir();
+        try
+        {
+            var store = new JsonRulesStore(dir);
+            Directory.CreateDirectory(dir);
+            await File.WriteAllTextAsync(
+                store.RulesPath,
+                """{"bambuStudioPath":null,"extensions":[{"extension":"pdf","applicationPath":"default","targetFolder":"D:\\PDFs"}]}""");
+
+            var result = await store.LoadAsync();
+
+            Assert.Null(result.Error);
+            Assert.Null(result.Rules.AutoSort);
+            Assert.True(result.Rules.AutoSortEnabled);
+        }
+        finally
+        {
+            DeleteTempDir(dir);
+        }
+    }
+
+    [Fact]
+    public async Task AutoSort_false_is_honored()
+    {
+        var dir = CreateTempDir();
+        try
+        {
+            var store = new JsonRulesStore(dir);
+            Directory.CreateDirectory(dir);
+            await File.WriteAllTextAsync(
+                store.RulesPath,
+                """{"autoSort":false,"extensions":[]}""");
+
+            var result = await store.LoadAsync();
+
+            Assert.False(result.Rules.AutoSort);
+            Assert.False(result.Rules.AutoSortEnabled);
         }
         finally
         {

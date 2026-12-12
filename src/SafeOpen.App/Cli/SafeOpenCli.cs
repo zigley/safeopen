@@ -1,7 +1,9 @@
 using SafeOpen.App.Launching;
+using SafeOpen.App.Registry;
 using SafeOpen.App.Scanning;
 using SafeOpen.App.Ui;
 using SafeOpen.Core.Abstractions;
+using SafeOpen.Core.ContextMenu;
 using SafeOpen.Core.Detection;
 using SafeOpen.Core.Hashing;
 using SafeOpen.Core.Models;
@@ -9,25 +11,20 @@ using SafeOpen.Core.Routing;
 using SafeOpen.Core.Rules;
 using SafeOpen.Core.Scanning;
 using SafeOpen.Core.Security;
+using SafeOpen.Core.Sorting;
 using SafeOpen.Core.VirusTotal;
 
 namespace SafeOpen.App.Cli;
 
 /// <summary>
-/// CLI: SafeOpen.exe [--dry-run] [--scan] &lt;file&gt; | --set-vt-key
+/// CLI: SafeOpen.exe [--dry-run] [--scan] [--no-sort] &lt;file&gt;
+///      | --set-vt-key | --install | --uninstall | --undo [--list]
 /// </summary>
 internal static class SafeOpenCli
 {
     public static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
     {
-        if (!TryParseArgs(
-                args,
-                out var dryRun,
-                out var forceScan,
-                out var setVtKey,
-                out var filePath,
-                out var parseError,
-                out var showHelp))
+        if (!TryParseArgs(args, out var options, out var parseError, out var showHelp))
         {
             if (showHelp)
             {
@@ -44,24 +41,41 @@ internal static class SafeOpenCli
             return 2;
         }
 
-        if (setVtKey)
+        if (options.Install)
+        {
+            return await InstallContextMenuAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (options.Uninstall)
+        {
+            return await UninstallContextMenuAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (options.Undo)
+        {
+            return await RunUndoAsync(options.UndoList, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (options.SetVtKey)
         {
             return await SetVirusTotalKeyAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (!File.Exists(filePath))
+        if (!File.Exists(options.FilePath))
         {
-            Console.Error.WriteLine($"File not found: {filePath}");
+            Console.Error.WriteLine($"File not found: {options.FilePath}");
             return 1;
         }
 
-        filePath = Path.GetFullPath(filePath);
+        var filePath = Path.GetFullPath(options.FilePath);
 
         IFileSignatureDetector detector = new FileSignatureDetector();
         IRulesStore rulesStore = new JsonRulesStore();
         IFileRouter router = new FileRouter();
         IAppLauncher launcher = new ProcessAppLauncher();
         IApiKeyStore keyStore = new DpapiApiKeyStore();
+        IFileSorter sorter = new FileSorter();
+        IMoveLog moveLog = new JsonLinesMoveLog();
 
         var rulesResult = await rulesStore.LoadAsync(cancellationToken).ConfigureAwait(false);
         if (rulesResult.Error is not null)
@@ -80,7 +94,11 @@ internal static class SafeOpenCli
 
         PrintDecision(signature, route);
 
-        var shouldScan = !dryRun || forceScan;
+        var sortEnabled = !options.NoSort;
+        var sortPlan = sorter.PlanMove(filePath, route, rulesResult.Rules, sortEnabled);
+        PrintSortPlan(sortPlan);
+
+        var shouldScan = !options.DryRun || options.ForceScan;
         ScanResult? scan = null;
 
         if (shouldScan)
@@ -94,11 +112,11 @@ internal static class SafeOpenCli
             Console.WriteLine("Scan:      skipped (dry-run without --scan)");
         }
 
-        if (dryRun)
+        if (options.DryRun)
         {
-            Console.WriteLine(forceScan
-                ? "Dry run: scanned; not opening the file."
-                : "Dry run: not opening the file.");
+            Console.WriteLine(options.ForceScan
+                ? "Dry run: scanned; not sorting or opening the file."
+                : "Dry run: not sorting or opening the file.");
             return 0;
         }
 
@@ -106,8 +124,75 @@ internal static class SafeOpenCli
         scan ??= await RunScanAsync(filePath, signature.IsHighRiskMismatch, keyStore, cancellationToken)
             .ConfigureAwait(false);
 
-        return await OpenAfterScanAsync(scan, route, launcher, cancellationToken)
+        return await OpenAfterScanAsync(
+                scan,
+                route,
+                rulesResult.Rules,
+                sorter,
+                moveLog,
+                sortEnabled,
+                launcher,
+                cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private static async Task<int> InstallContextMenuAsync(CancellationToken cancellationToken)
+    {
+        var exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+        {
+            Console.Error.WriteLine("Could not determine the current SafeOpen.exe path.");
+            return 1;
+        }
+
+        IContextMenuInstaller installer = new ContextMenuInstaller(new WindowsRegistry());
+        await installer.InstallAsync(exePath, cancellationToken).ConfigureAwait(false);
+        Console.WriteLine($"Installed per-user 'Safe Open' context menu for: {exePath}");
+        Console.WriteLine("On Windows 11 it appears under 'Show more options' (Shift+F10).");
+        return 0;
+    }
+
+    private static async Task<int> UninstallContextMenuAsync(CancellationToken cancellationToken)
+    {
+        IContextMenuInstaller installer = new ContextMenuInstaller(new WindowsRegistry());
+        await installer.UninstallAsync(cancellationToken).ConfigureAwait(false);
+        Console.WriteLine("Removed SafeOpen context menu keys (HKCU only).");
+        return 0;
+    }
+
+    private static async Task<int> RunUndoAsync(bool listOnly, CancellationToken cancellationToken)
+    {
+        IMoveLog moveLog = new JsonLinesMoveLog();
+
+        if (listOnly)
+        {
+            var recent = await moveLog.ListRecentAsync(20, cancellationToken).ConfigureAwait(false);
+            if (recent.Count == 0)
+            {
+                Console.WriteLine("No recorded moves.");
+                return 0;
+            }
+
+            Console.WriteLine($"Last {recent.Count} move(s) (newest first):");
+            foreach (var entry in recent)
+            {
+                var flag = entry.Undone ? "undone" : "active";
+                Console.WriteLine(
+                    $"{entry.MovedAtUtc:u}  [{flag}]  {entry.SourcePath}  ->  {entry.DestinationPath}");
+            }
+
+            return 0;
+        }
+
+        var result = await moveLog.UndoLastAsync(cancellationToken).ConfigureAwait(false);
+        if (!result.Success)
+        {
+            Console.Error.WriteLine(result.Error ?? "Undo failed.");
+            return 1;
+        }
+
+        Console.WriteLine($"Undone: {result.Record!.DestinationPath}  ->  {result.Record.SourcePath}");
+        return 0;
     }
 
     private static async Task<ScanResult> RunScanAsync(
@@ -127,6 +212,10 @@ internal static class SafeOpenCli
     private static async Task<int> OpenAfterScanAsync(
         ScanResult scan,
         RouteDecision route,
+        SafeOpenRules rules,
+        IFileSorter sorter,
+        IMoveLog moveLog,
+        bool sortEnabled,
         IAppLauncher launcher,
         CancellationToken cancellationToken)
     {
@@ -139,7 +228,15 @@ internal static class SafeOpenCli
                     return 3;
                 }
 
-                return await TryLaunchAsync(launcher, route, forceOpen: false, cancellationToken)
+                return await SortThenLaunchAsync(
+                        route,
+                        rules,
+                        sorter,
+                        moveLog,
+                        sortEnabled,
+                        launcher,
+                        forceOpen: false,
+                        cancellationToken)
                     .ConfigureAwait(false);
 
             case OpenVerdict.Warn:
@@ -151,11 +248,20 @@ internal static class SafeOpenCli
                     return 4;
                 }
 
-                return await TryLaunchAsync(launcher, route, forceOpen: true, cancellationToken)
+                return await SortThenLaunchAsync(
+                        route,
+                        rules,
+                        sorter,
+                        moveLog,
+                        sortEnabled,
+                        launcher,
+                        forceOpen: true,
+                        cancellationToken)
                     .ConfigureAwait(false);
             }
 
             case OpenVerdict.Block:
+                // Never sort or open blocked files.
                 ScanWarningDialog.Show(owner: null, scan);
                 Console.Error.WriteLine("Blocked: file was not opened.");
                 return 5;
@@ -167,6 +273,65 @@ internal static class SafeOpenCli
             }
         }
     }
+
+    private static async Task<int> SortThenLaunchAsync(
+        RouteDecision route,
+        SafeOpenRules rules,
+        IFileSorter sorter,
+        IMoveLog moveLog,
+        bool sortEnabled,
+        IAppLauncher launcher,
+        bool forceOpen,
+        CancellationToken cancellationToken)
+    {
+        var openRoute = route;
+        var plan = sorter.PlanMove(route.FilePath, route, rules, sortEnabled);
+
+        if (plan.ShouldMove)
+        {
+            try
+            {
+                var move = await sorter.ExecuteMoveAsync(plan, cancellationToken).ConfigureAwait(false);
+                if (move is not null)
+                {
+                    await moveLog.AppendAsync(move, cancellationToken).ConfigureAwait(false);
+                    Console.WriteLine($"Sorted:    {move.SourcePath}  ->  {move.DestinationPath}");
+                    openRoute = WithFilePath(route, move.DestinationPath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"Sort failed: {ex.Message}");
+                Console.WriteLine("Opening in place.");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(plan.ReasonSkipped)
+                 && sortEnabled
+                 && rules.AutoSortEnabled)
+        {
+            // Keep quiet for intentional skips (already in folder / no target); note when useful.
+            if (!plan.ReasonSkipped.Contains("already in its target", StringComparison.OrdinalIgnoreCase)
+                && !plan.ReasonSkipped.Contains("No sort folder", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"Sort:      skipped ({plan.ReasonSkipped})");
+            }
+        }
+
+        return await TryLaunchAsync(launcher, openRoute, forceOpen, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static RouteDecision WithFilePath(RouteDecision route, string newPath) =>
+        new()
+        {
+            FilePath = newPath,
+            Kind = route.Kind,
+            ApplicationPath = route.ApplicationPath,
+            TargetFolder = route.TargetFolder,
+            AllowAutoOpen = route.AllowAutoOpen,
+            AllowAutoSort = route.AllowAutoSort,
+            Reason = route.Reason
+        };
 
     private static async Task<int> TryLaunchAsync(
         IAppLauncher launcher,
@@ -242,17 +407,11 @@ internal static class SafeOpenCli
 
     internal static bool TryParseArgs(
         string[] args,
-        out bool dryRun,
-        out bool forceScan,
-        out bool setVtKey,
-        out string filePath,
+        out CliOptions options,
         out string? error,
         out bool showHelp)
     {
-        dryRun = false;
-        forceScan = false;
-        setVtKey = false;
-        filePath = string.Empty;
+        options = new CliOptions();
         error = null;
         showHelp = false;
 
@@ -268,19 +427,49 @@ internal static class SafeOpenCli
             if (string.Equals(arg, "--dry-run", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(arg, "-n", StringComparison.OrdinalIgnoreCase))
             {
-                dryRun = true;
+                options.DryRun = true;
                 continue;
             }
 
             if (string.Equals(arg, "--scan", StringComparison.OrdinalIgnoreCase))
             {
-                forceScan = true;
+                options.ForceScan = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--no-sort", StringComparison.OrdinalIgnoreCase))
+            {
+                options.NoSort = true;
                 continue;
             }
 
             if (string.Equals(arg, "--set-vt-key", StringComparison.OrdinalIgnoreCase))
             {
-                setVtKey = true;
+                options.SetVtKey = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--install", StringComparison.OrdinalIgnoreCase))
+            {
+                options.Install = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--uninstall", StringComparison.OrdinalIgnoreCase))
+            {
+                options.Uninstall = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--undo", StringComparison.OrdinalIgnoreCase))
+            {
+                options.Undo = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--list", StringComparison.OrdinalIgnoreCase))
+            {
+                options.UndoList = true;
                 continue;
             }
 
@@ -301,15 +490,46 @@ internal static class SafeOpenCli
             positional.Add(arg);
         }
 
-        if (setVtKey)
+        var exclusiveFlags = new[]
         {
-            if (positional.Count > 0 || dryRun || forceScan)
+            options.SetVtKey,
+            options.Install,
+            options.Uninstall,
+            options.Undo
+        }.Count(f => f);
+
+        if (exclusiveFlags > 1)
+        {
+            error = "--install, --uninstall, --undo, and --set-vt-key cannot be combined.";
+            return false;
+        }
+
+        if (options.Install || options.Uninstall || options.SetVtKey)
+        {
+            if (positional.Count > 0 || options.DryRun || options.ForceScan || options.NoSort || options.UndoList)
             {
-                error = "--set-vt-key cannot be combined with a file path or other options.";
+                error = "That command cannot be combined with a file path or other options.";
                 return false;
             }
 
             return true;
+        }
+
+        if (options.Undo)
+        {
+            if (positional.Count > 0 || options.DryRun || options.ForceScan || options.NoSort)
+            {
+                error = "--undo only accepts an optional --list.";
+                return false;
+            }
+
+            return true;
+        }
+
+        if (options.UndoList)
+        {
+            error = "--list requires --undo.";
+            return false;
         }
 
         if (positional.Count != 1)
@@ -318,7 +538,7 @@ internal static class SafeOpenCli
             return false;
         }
 
-        filePath = positional[0];
+        options.FilePath = positional[0];
         return true;
     }
 
@@ -343,6 +563,18 @@ internal static class SafeOpenCli
         if (!string.IsNullOrWhiteSpace(route.Reason))
         {
             Console.WriteLine($"Reason:    {route.Reason}");
+        }
+    }
+
+    private static void PrintSortPlan(SortPlan plan)
+    {
+        if (plan.ShouldMove)
+        {
+            Console.WriteLine($"Sort plan: {plan.SourcePath}  ->  {plan.DestinationPath}");
+        }
+        else
+        {
+            Console.WriteLine($"Sort plan: skip ({plan.ReasonSkipped ?? "n/a"})");
         }
     }
 
@@ -393,20 +625,43 @@ internal static class SafeOpenCli
     {
         Console.WriteLine(
             """
-            SafeOpen — detect, scan, route, and open a file safely.
+            SafeOpen — detect, scan, sort, and open a file safely.
 
             Usage:
               SafeOpen.exe <file>
               SafeOpen.exe --dry-run <file>
               SafeOpen.exe --dry-run --scan <file>
+              SafeOpen.exe --no-sort <file>
               SafeOpen.exe --set-vt-key
+              SafeOpen.exe --install
+              SafeOpen.exe --uninstall
+              SafeOpen.exe --undo
+              SafeOpen.exe --undo --list
 
             Options:
-              --dry-run, -n   Print detection/routing without opening.
+              --dry-run, -n   Print detection/routing/sort plan without opening.
                               Skips scanning unless --scan is also given.
               --scan          With --dry-run, run Defender + VirusTotal and print the verdict.
+              --no-sort       Open in place; do not move into the rule sort folder.
+              --install       Register the per-user "Safe Open" right-click menu (HKCU).
+              --uninstall     Remove only SafeOpen's context-menu registry keys.
+              --undo          Reverse the most recent move that has not been undone.
+              --list          With --undo, show the last 20 recorded moves.
               --set-vt-key    Prompt for a VirusTotal API key (hidden input) and store it with DPAPI.
               --help, -h      Show this help.
             """);
+    }
+
+    internal sealed class CliOptions
+    {
+        public bool DryRun { get; set; }
+        public bool ForceScan { get; set; }
+        public bool NoSort { get; set; }
+        public bool SetVtKey { get; set; }
+        public bool Install { get; set; }
+        public bool Uninstall { get; set; }
+        public bool Undo { get; set; }
+        public bool UndoList { get; set; }
+        public string FilePath { get; set; } = string.Empty;
     }
 }
