@@ -55,6 +55,7 @@ internal static class SafeOpenCli
 
         if (options.Install)
         {
+            // ConfigureAwait(false): packaged startup-task WinRT must not resume on the blocked STA.
             return await InstallContextMenuAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -199,7 +200,16 @@ internal static class SafeOpenCli
         }
 
         var autostart = CreateAutostartInstaller(environment, registry);
-        await autostart.DisableAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await autostart.DisableAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+
         Console.WriteLine(
             autostart.UsesStartupTask
                 ? "Disabled SafeOpen startup task (if it was enabled)."
@@ -214,18 +224,28 @@ internal static class SafeOpenCli
 
         if (installer.UsesStartupTask)
         {
-            if (enable)
+            try
             {
-                await installer.EnableAsync(executablePath: "unused", cancellationToken)
-                    .ConfigureAwait(false);
-                Console.WriteLine(
-                    $"Autostart enabled via MSIX startup task '{SafeOpenPaths.StartupTaskId}'.");
-                Console.WriteLine("Windows launches SafeOpen at sign-in; the app starts the Downloads watcher.");
+                if (enable)
+                {
+                    await installer.EnableAsync(executablePath: "unused", cancellationToken)
+                        .ConfigureAwait(false);
+                    Console.WriteLine(
+                        $"Autostart enabled via MSIX startup task '{SafeOpenPaths.StartupTaskId}'.");
+                    Console.WriteLine(
+                        "Windows launches SafeOpen at sign-in; the app starts the Downloads watcher.");
+                }
+                else
+                {
+                    await installer.DisableAsync(cancellationToken).ConfigureAwait(false);
+                    Console.WriteLine(
+                        $"Autostart disabled (startup task '{SafeOpenPaths.StartupTaskId}').");
+                }
             }
-            else
+            catch (InvalidOperationException ex)
             {
-                await installer.DisableAsync(cancellationToken).ConfigureAwait(false);
-                Console.WriteLine($"Autostart disabled (startup task '{SafeOpenPaths.StartupTaskId}').");
+                Console.Error.WriteLine(ex.Message);
+                return 1;
             }
 
             return 0;
