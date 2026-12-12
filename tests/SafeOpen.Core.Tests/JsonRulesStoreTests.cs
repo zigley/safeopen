@@ -93,6 +93,28 @@ public sealed class JsonRulesStoreTests
     }
 
     [Fact]
+    public async Task Null_extensions_loads_as_empty_without_crash()
+    {
+        var dir = CreateTempDir();
+        try
+        {
+            var store = new JsonRulesStore(dir);
+            Directory.CreateDirectory(dir);
+            await File.WriteAllTextAsync(store.RulesPath, """{"bambuStudioPath":null,"extensions":null}""");
+
+            var result = await store.LoadAsync();
+
+            Assert.False(result.UsedDefaults);
+            Assert.Null(result.Error);
+            Assert.Empty(result.Rules.Extensions);
+        }
+        finally
+        {
+            DeleteTempDir(dir);
+        }
+    }
+
+    [Fact]
     public async Task Valid_custom_rules_load()
     {
         var dir = CreateTempDir();
