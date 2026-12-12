@@ -26,4 +26,10 @@ public interface IRegistry
     /// Pass <paramref name="valueName"/> as null for the key's default value.
     /// </summary>
     string? GetStringValue(string relativeKeyPath, string? valueName);
+
+    /// <summary>
+    /// Deletes a named value under the current-user hive when it exists. No-op when missing.
+    /// Does not delete the key itself (needed for shared keys such as Run).
+    /// </summary>
+    void DeleteValue(string relativeKeyPath, string valueName);
 }

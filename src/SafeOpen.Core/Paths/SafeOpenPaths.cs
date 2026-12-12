@@ -22,6 +22,18 @@ public static class SafeOpenPaths
     public const string ContextMenuVerbLabel = "Safe Open";
 
     /// <summary>
+    /// HKCU Run key for optional start-with-Windows (SafeOpen --watch).
+    /// </summary>
+    public const string AutostartRunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    public const string AutostartValueName = "SafeOpen";
+
+    /// <summary>
+    /// Named mutex for a single Downloads watcher instance (per user session).
+    /// </summary>
+    public const string WatcherMutexName = @"Local\SafeOpen_DownloadsWatcher";
+
+    /// <summary>
     /// Default Bambu Studio install path on Windows (configurable later via rules).
     /// </summary>
     public const string DefaultBambuStudioPath =
