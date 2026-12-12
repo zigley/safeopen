@@ -10,9 +10,17 @@ Personal Windows 10/11 tool that lets you open any file more safely:
 
 Personal tool for Zach’s own Windows machines. The VirusTotal API key and runtime data stay under `%AppData%\SafeOpen`, never in git.
 
+## Download
+
+Get the latest Windows build from GitHub Releases:
+
+**https://github.com/zigley/safeopen/releases/latest**
+
+Download `SafeOpen-v*-win-x64.zip`, unzip it to a permanent folder such as `%LOCALAPPDATA%\Programs\SafeOpen`, then run `SafeOpen.exe --install`. See [docs/release-notes/v1.0.0.md](docs/release-notes/v1.0.0.md) for setup, SmartScreen notes, and uninstall steps. Verify the zip against `SHA256SUMS.txt` on the release.
+
 ## Status
 
-**Milestone 5 — Drag-drop window and Downloads watcher**: drop files on the main window, optional tray watcher over Downloads (scan + notify only), and optional start-with-Windows.
+**v1.0.0** — milestones 1 through 6 are complete (detect/route, scan, right-click menu + sorting/undo, drag-drop + Downloads watcher, public release).
 
 | Milestone | Focus |
 |-----------|--------|
@@ -20,8 +28,8 @@ Personal tool for Zach’s own Windows machines. The VirusTotal API key and runt
 | 2 | Detect and route |
 | 3 | Scan (Defender + VirusTotal + DPAPI key store) |
 | 4 | Right-click menu, sorting, undo |
-| 5 | Drag-drop window and Downloads watcher — **current** |
-| 6 | Release polish |
+| 5 | Drag-drop window and Downloads watcher |
+| 6 | Release (this tag) |
 
 ## Requirements
 
@@ -93,6 +101,9 @@ SafeOpen.exe --watch
 # Optional start with Windows (writes/removes HKCU Run\SafeOpen)
 SafeOpen.exe --autostart on
 SafeOpen.exe --autostart off
+
+# Print version
+SafeOpen.exe --version
 ```
 
 `--dry-run` (alias `-n`) prints claimed type, detected type, mismatch/high-risk flags, chosen opener, and the planned sort path. It does **not** move files, does **not** launch an app, and does **not** scan unless `--scan` is also passed.
@@ -261,8 +272,12 @@ tests/
   SafeOpen.Core.Tests/    # xUnit (temp dirs; fake clocks/registry; Windows-only facts skip on Linux)
 .github/workflows/
   ci.yml                  # windows-latest: restore, build, test, publish artifact
+  release.yml             # tag v*.*.*: test, publish zip + SHA256, GitHub Release
+docs/release-notes/       # Release body markdown (e.g. v1.0.0.md)
 ```
 
 ## License / privacy
+
+MIT License. Copyright (c) 2026 Zach Higley. See [LICENSE](LICENSE).
 
 Personal-use tool. Keep API keys and `%AppData%\SafeOpen` data off git. This repository is **public** — never commit secrets or personal info. VirusTotal receives **only** the file hash when a key is configured.
