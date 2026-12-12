@@ -211,16 +211,20 @@ public sealed class MainForm : Form
         }
         finally
         {
+            // Always release after a successful Wait. OnFormClosed must not Dispose
+            // _queue — that was the crash: Release on a disposed SemaphoreSlim from
+            // async void OnDragDrop during an in-flight scan.
             try
             {
-                if (!_closing)
-                {
-                    _queue.Release();
-                }
+                _queue.Release();
             }
             catch (ObjectDisposedException)
             {
-                // Form is closing.
+                // Defensive: queue is intentionally kept alive for form lifetime.
+            }
+            catch (SemaphoreFullException)
+            {
+                // Already released / never acquired on this path.
             }
         }
     }
