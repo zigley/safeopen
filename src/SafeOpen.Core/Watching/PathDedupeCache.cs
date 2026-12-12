@@ -6,8 +6,8 @@ namespace SafeOpen.Core.Watching;
 public sealed class PathDedupeCache
 {
     private readonly int _capacity;
-    private readonly HashSet<string> _set;
-    private readonly Queue<string> _order;
+    private readonly Dictionary<string, LinkedListNode<string>> _map;
+    private readonly LinkedList<string> _order;
     private readonly object _gate = new();
 
     public PathDedupeCache(int capacity = 256)
@@ -18,8 +18,8 @@ public sealed class PathDedupeCache
         }
 
         _capacity = capacity;
-        _set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        _order = new Queue<string>(capacity);
+        _map = new Dictionary<string, LinkedListNode<string>>(StringComparer.OrdinalIgnoreCase);
+        _order = new LinkedList<string>();
     }
 
     public int Count
@@ -28,7 +28,7 @@ public sealed class PathDedupeCache
         {
             lock (_gate)
             {
-                return _set.Count;
+                return _map.Count;
             }
         }
     }
@@ -46,16 +46,19 @@ public sealed class PathDedupeCache
 
         lock (_gate)
         {
-            if (!_set.Add(key))
+            if (_map.ContainsKey(key))
             {
                 return false;
             }
 
-            _order.Enqueue(key);
-            while (_set.Count > _capacity && _order.Count > 0)
+            var node = _order.AddLast(key);
+            _map[key] = node;
+
+            while (_map.Count > _capacity && _order.First is not null)
             {
-                var oldest = _order.Dequeue();
-                _set.Remove(oldest);
+                var oldest = _order.First;
+                _order.RemoveFirst();
+                _map.Remove(oldest.Value);
             }
 
             return true;
@@ -69,12 +72,13 @@ public sealed class PathDedupeCache
 
         lock (_gate)
         {
-            return _set.Contains(key);
+            return _map.ContainsKey(key);
         }
     }
 
     /// <summary>
     /// Removes a path so it can be offered again (e.g. readiness timed out before scan).
+    /// Also removes it from the FIFO order so eviction cannot treat a stale slot as live.
     /// </summary>
     public bool Remove(string fullPath)
     {
@@ -83,7 +87,13 @@ public sealed class PathDedupeCache
 
         lock (_gate)
         {
-            return _set.Remove(key);
+            if (!_map.Remove(key, out var node))
+            {
+                return false;
+            }
+
+            _order.Remove(node);
+            return true;
         }
     }
 }

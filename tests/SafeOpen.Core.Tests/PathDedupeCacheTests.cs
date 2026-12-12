@@ -61,6 +61,27 @@ public sealed class PathDedupeCacheTests
         Assert.True(cache.TryAdd(path));
     }
 
+    [Fact]
+    public void Remove_then_readd_does_not_evict_live_path_via_stale_order()
+    {
+        using var dir = new TempDir();
+        var a = Path.Combine(dir.Path, "a.pdf");
+        var b = Path.Combine(dir.Path, "b.pdf");
+        File.WriteAllText(a, "a");
+        File.WriteAllText(b, "b");
+
+        var cache = new PathDedupeCache(capacity: 1);
+        Assert.True(cache.TryAdd(a));
+        Assert.True(cache.Remove(a));
+        Assert.True(cache.TryAdd(a));
+        Assert.True(cache.TryAdd(b));
+
+        // Capacity 1: b should remain; a must not be wiped by a stale order entry.
+        Assert.False(cache.Contains(a));
+        Assert.True(cache.Contains(b));
+        Assert.Equal(1, cache.Count);
+    }
+
     private sealed class TempDir : IDisposable
     {
         public string Path { get; } = System.IO.Path.Combine(
