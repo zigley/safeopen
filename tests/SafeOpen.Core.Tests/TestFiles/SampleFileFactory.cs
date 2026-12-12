@@ -180,6 +180,27 @@ internal sealed class SampleFileFactory : IDisposable
         return path;
     }
 
+    public string CreatePptx(string fileName = "sample.pptx")
+    {
+        var path = Path.Combine(_root, fileName);
+        using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            var contentTypes = archive.CreateEntry("[Content_Types].xml");
+            using (var writer = new StreamWriter(contentTypes.Open()))
+            {
+                writer.Write("<Types></Types>");
+            }
+
+            var slide = archive.CreateEntry("ppt/slides/slide1.xml");
+            using (var writer = new StreamWriter(slide.Open()))
+            {
+                writer.Write("<p:sld></p:sld>");
+            }
+        }
+
+        return path;
+    }
+
     public string CreateScript(string fileName, string body) => WriteText(fileName, body);
 
     public string CreateText(string fileName = "sample.txt") =>

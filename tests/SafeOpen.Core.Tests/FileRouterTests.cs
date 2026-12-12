@@ -113,7 +113,9 @@ public sealed class FileRouterTests
     [Theory]
     [InlineData("run.bat", DetectedFileTypes.Bat)]
     [InlineData("run.ps1", DetectedFileTypes.Ps1)]
+    [InlineData("run.vbe", DetectedFileTypes.Vbe)]
     [InlineData("run.exe", DetectedFileTypes.Exe)]
+    [InlineData("run.com", DetectedFileTypes.Com)]
     [InlineData("setup.msi", DetectedFileTypes.Ole)]
     public void Executables_and_scripts_never_auto_open_or_sort(string fileName, string detected)
     {
@@ -125,6 +127,44 @@ public sealed class FileRouterTests
         Assert.Equal(RouteKind.DoNotOpen, decision.Kind);
         Assert.False(decision.AllowAutoOpen);
         Assert.False(decision.AllowAutoSort);
+    }
+
+    [Theory]
+    [InlineData("report.doc")]
+    [InlineData("sheet.xls")]
+    [InlineData("deck.ppt")]
+    public void Legacy_ole_office_documents_can_auto_open(string fileName)
+    {
+        var rules = DefaultRulesFactory.Create();
+        var extension = Path.GetExtension(fileName).TrimStart('.').ToLowerInvariant();
+        var signature = Signature(fileName, extension, DetectedFileTypes.Ole, DetectedFileTypes.Ole);
+        var decision = FileRouter.Decide(fileName, signature, rules, _ => false);
+
+        Assert.Equal(RouteKind.ShellDefault, decision.Kind);
+        Assert.True(decision.AllowAutoOpen);
+        Assert.True(decision.AllowAutoSort);
+        Assert.NotNull(decision.TargetFolder);
+        Assert.EndsWith(Path.Combine("Office"), decision.TargetFolder, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ole_named_pdf_is_still_blocked()
+    {
+        var rules = DefaultRulesFactory.Create();
+        var signature = new FileSignatureResult
+        {
+            FilePath = "trick.pdf",
+            Extension = "pdf",
+            ClaimedType = DetectedFileTypes.Pdf,
+            DetectedType = DetectedFileTypes.Ole,
+            IsMismatch = true,
+            IsHighRiskMismatch = true,
+            WarningMessage = "High-risk mismatch"
+        };
+
+        var decision = FileRouter.Decide("trick.pdf", signature, rules, _ => true);
+        Assert.Equal(RouteKind.DoNotOpen, decision.Kind);
+        Assert.False(decision.AllowAutoOpen);
     }
 
     [Fact]

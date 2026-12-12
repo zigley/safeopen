@@ -113,6 +113,17 @@ public sealed class FileSignatureDetectorTests
     }
 
     [Fact]
+    public async Task Detects_pptx()
+    {
+        using var files = new SampleFileFactory();
+        var path = files.CreatePptx();
+        var result = await _detector.DetectAsync(path);
+        Assert.Equal(DetectedFileTypes.Pptx, result.DetectedType);
+        Assert.Equal(DetectedFileTypes.Pptx, result.ClaimedType);
+        Assert.False(result.IsMismatch);
+    }
+
+    [Fact]
     public async Task Detects_binary_stl()
     {
         using var files = new SampleFileFactory();

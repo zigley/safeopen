@@ -14,6 +14,7 @@ public static class DetectedFileTypes
     public const string ThreeMf = "3mf";
     public const string Docx = "docx";
     public const string Xlsx = "xlsx";
+    public const string Pptx = "pptx";
     public const string Stl = "stl";
     public const string Exe = "exe";
     public const string Ole = "ole";
@@ -26,16 +27,33 @@ public static class DetectedFileTypes
     public const string Cmd = "cmd";
     public const string Ps1 = "ps1";
     public const string Vbs = "vbs";
+    public const string Vbe = "vbe";
     public const string Js = "js";
     public const string Jse = "jse";
     public const string Wsf = "wsf";
     public const string Hta = "hta";
     public const string Scr = "scr";
+    public const string Com = "com";
 
+    /// <summary>
+    /// Content types that are high-risk when hiding behind a document/image/3D extension.
+    /// Includes OLE (could be MSI or macro-era Office), but OLE alone does not block auto-open
+    /// for matching legacy Office extensions — see <see cref="BlocksAutoOpenByContent"/>.
+    /// </summary>
     private static readonly HashSet<string> DangerousTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        Exe, Ole, Elf, Lnk, Scr,
-        Bat, Cmd, Ps1, Vbs, Js, Jse, Wsf, Hta
+        Exe, Ole, Elf, Lnk, Scr, Com,
+        Bat, Cmd, Ps1, Vbs, Vbe, Js, Jse, Wsf, Hta
+    };
+
+    /// <summary>
+    /// Content types that must never auto-open on their own (even when the extension matches).
+    /// Legacy OLE Office documents (.doc/.xls/.ppt) are intentionally excluded; .msi is blocked by extension.
+    /// </summary>
+    private static readonly HashSet<string> AutoOpenBlockedContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        Exe, Elf, Lnk, Scr, Com,
+        Bat, Cmd, Ps1, Vbs, Vbe, Js, Jse, Wsf, Hta
     };
 
     private static readonly HashSet<string> DocumentImageOr3dExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -57,9 +75,11 @@ public static class DetectedFileTypes
         ["3mf"] = ThreeMf,
         ["docx"] = Docx,
         ["xlsx"] = Xlsx,
+        ["pptx"] = Pptx,
         ["stl"] = Stl,
         ["exe"] = Exe,
         ["dll"] = Exe,
+        ["com"] = Com,
         ["msi"] = Ole,
         ["doc"] = Ole,
         ["xls"] = Ole,
@@ -71,6 +91,7 @@ public static class DetectedFileTypes
         ["cmd"] = Cmd,
         ["ps1"] = Ps1,
         ["vbs"] = Vbs,
+        ["vbe"] = Vbe,
         ["js"] = Js,
         ["jse"] = Jse,
         ["wsf"] = Wsf,
@@ -86,17 +107,28 @@ public static class DetectedFileTypes
 
     private static readonly HashSet<string> ScriptExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        "bat", "cmd", "ps1", "vbs", "js", "jse", "wsf", "hta", "lnk", "scr"
+        "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "hta", "lnk", "scr"
+    };
+
+    private static readonly HashSet<string> ExecutableExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "exe", "dll", "msi", "scr", "com"
     };
 
     public static bool IsDangerous(string? detectedType) =>
         !string.IsNullOrEmpty(detectedType) && DangerousTypes.Contains(detectedType);
+
+    public static bool BlocksAutoOpenByContent(string? detectedType) =>
+        !string.IsNullOrEmpty(detectedType) && AutoOpenBlockedContentTypes.Contains(detectedType);
 
     public static bool IsDocumentImageOr3dExtension(string extension) =>
         DocumentImageOr3dExtensions.Contains(extension);
 
     public static bool IsScriptExtension(string extension) =>
         ScriptExtensions.Contains(extension);
+
+    public static bool IsExecutableExtension(string extension) =>
+        ExecutableExtensions.Contains(extension);
 
     public static string ClaimedTypeFromExtension(string extension)
     {
@@ -130,7 +162,7 @@ public static class DetectedFileTypes
             return true;
         }
 
-        // PE family: exe/dll/scr
+        // PE family: exe/dll/scr/com
         if (IsPeFamily(detectedType) && IsPeFamily(claimedType))
         {
             return true;
@@ -143,7 +175,7 @@ public static class DetectedFileTypes
             return true;
         }
 
-        // ZIP-based containers: a real docx/xlsx/3mf is also a zip under the hood,
+        // ZIP-based containers: a real docx/xlsx/pptx/3mf is also a zip under the hood,
         // but the claimed type must match the specialized detection.
         if (string.Equals(detectedType, Zip, StringComparison.OrdinalIgnoreCase)
             && (string.Equals(extension, "zip", StringComparison.OrdinalIgnoreCase)
@@ -158,5 +190,6 @@ public static class DetectedFileTypes
     private static bool IsPeFamily(string type) =>
         string.Equals(type, Exe, StringComparison.OrdinalIgnoreCase)
         || string.Equals(type, Scr, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(type, Com, StringComparison.OrdinalIgnoreCase)
         || string.Equals(type, "dll", StringComparison.OrdinalIgnoreCase);
 }

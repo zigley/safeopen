@@ -165,6 +165,11 @@ public sealed class FileSignatureDetector : IFileSignatureDetector
                 return DetectedFileTypes.Xlsx;
             }
 
+            if (names.Any(n => n.StartsWith("ppt/", StringComparison.OrdinalIgnoreCase)))
+            {
+                return DetectedFileTypes.Pptx;
+            }
+
             return DetectedFileTypes.Zip;
         }
         catch (InvalidDataException)

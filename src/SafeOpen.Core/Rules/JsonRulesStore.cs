@@ -66,14 +66,7 @@ public sealed class JsonRulesStore : IRulesStore
             var parsed = TryParseAndValidate(json, out var error);
             if (parsed is null)
             {
-                var defaults = _defaultsFactory();
-                return Task.FromResult(new RulesLoadResult
-                {
-                    Rules = defaults,
-                    UsedDefaults = true,
-                    WroteDefaults = false,
-                    Error = error ?? "Invalid rules.json."
-                });
+                return Task.FromResult(CreateFallbackResult(error ?? "Invalid rules.json."));
             }
 
             return Task.FromResult(new RulesLoadResult
@@ -86,15 +79,24 @@ public sealed class JsonRulesStore : IRulesStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            var defaults = _defaultsFactory();
-            return Task.FromResult(new RulesLoadResult
-            {
-                Rules = defaults,
-                UsedDefaults = true,
-                WroteDefaults = false,
-                Error = $"Failed to read rules.json: {ex.Message}"
-            });
+            return Task.FromResult(CreateFallbackResult($"Failed to read rules.json: {ex.Message}"));
         }
+        catch (Exception ex)
+        {
+            // Never crash the app on a bad rules file (e.g. unexpected null shapes).
+            return Task.FromResult(CreateFallbackResult($"Failed to read rules.json: {ex.Message}"));
+        }
+    }
+
+    private RulesLoadResult CreateFallbackResult(string error)
+    {
+        return new RulesLoadResult
+        {
+            Rules = _defaultsFactory(),
+            UsedDefaults = true,
+            WroteDefaults = false,
+            Error = error
+        };
     }
 
     public Task SaveAsync(SafeOpenRules rules, CancellationToken cancellationToken = default)
@@ -215,7 +217,9 @@ public sealed class JsonRulesStore : IRulesStore
 
     private static SafeOpenRules Normalize(SafeOpenRules rules)
     {
-        var extensions = rules.Extensions
+        // System.Text.Json can leave Extensions null when the JSON property is null.
+        var source = rules.Extensions ?? Array.Empty<ExtensionRule>();
+        var extensions = source
             .Select(r => new ExtensionRule
             {
                 Extension = ExtensionNormalizer.Normalize(r.Extension),
