@@ -1,0 +1,10 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>SafeOpen.Core</RootNamespace>
+    <AssemblyName>SafeOpen.Core</AssemblyName>
+    <Description>Platform-neutral SafeOpen logic (signatures, rules, routing, sorting).</Description>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, test, publish
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore
+        run: dotnet restore SafeOpen.sln
+
+      - name: Build
+        run: dotnet build SafeOpen.sln -c Release --no-restore
+
+      - name: Test
+        run: dotnet test tests/SafeOpen.Core.Tests/SafeOpen.Core.Tests.csproj -c Release --no-build --verbosity normal
+
+      - name: Publish self-contained win-x64
+        run: >
+          dotnet publish src/SafeOpen.App/SafeOpen.App.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=None
+          -p:DebugSymbols=false
+          -o artifacts/win-x64
+
+      - name: Upload SafeOpen.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: SafeOpen-win-x64
+          path: artifacts/win-x64/SafeOpen.exe
+          if-no-files-found: error
