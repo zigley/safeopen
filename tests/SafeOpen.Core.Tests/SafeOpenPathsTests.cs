@@ -13,5 +13,8 @@ public sealed class SafeOpenPathsTests
         Assert.Equal("vt.key", SafeOpenPaths.ApiKeyFileName);
         Assert.Equal(@"Software\Classes\*\shell\SafeOpen", SafeOpenPaths.ContextMenuShellKey);
         Assert.Equal("Safe Open", SafeOpenPaths.ContextMenuVerbLabel);
+        Assert.Equal("SafeOpenWatcher", SafeOpenPaths.StartupTaskId);
+        Assert.Equal("7F3E9A2C-4B81-4D6E-9C15-8A0F2E6D1B47", SafeOpenPaths.ExplorerCommandClsid);
+        Assert.Equal("SafeOpen.exe", SafeOpenPaths.AppExecutionAlias);
     }
 }

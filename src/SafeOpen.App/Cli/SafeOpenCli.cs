@@ -1,4 +1,5 @@
 using SafeOpen.App.Launching;
+using SafeOpen.App.Packaging;
 using SafeOpen.App.Registry;
 using SafeOpen.App.Scanning;
 using SafeOpen.App.Ui;
@@ -8,6 +9,8 @@ using SafeOpen.Core.ContextMenu;
 using SafeOpen.Core.Detection;
 using SafeOpen.Core.Hashing;
 using SafeOpen.Core.Models;
+using SafeOpen.Core.Packaging;
+using SafeOpen.Core.Paths;
 using SafeOpen.Core.Routing;
 using SafeOpen.Core.Rules;
 using SafeOpen.Core.Scanning;
@@ -52,6 +55,7 @@ internal static class SafeOpenCli
 
         if (options.Install)
         {
+            // ConfigureAwait(false): packaged startup-task WinRT must not resume on the blocked STA.
             return await InstallContextMenuAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -152,6 +156,19 @@ internal static class SafeOpenCli
 
     private static async Task<int> InstallContextMenuAsync(CancellationToken cancellationToken)
     {
+        var environment = PackageEnvironment.Instance;
+        var installer = CreateContextMenuInstaller(environment);
+
+        if (installer.UsesManifestRegistration)
+        {
+            await installer.InstallAsync(executablePath: "unused", cancellationToken).ConfigureAwait(false);
+            Console.WriteLine(
+                "Packaged install: the 'Safe Open' context menu is declared in the MSIX manifest "
+                + $"(IExplorerCommand CLSID {SafeOpenPaths.ExplorerCommandClsid}).");
+            Console.WriteLine("No HKCU shell verb was written. Uninstall the package to remove it.");
+            return 0;
+        }
+
         var exePath = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
         {
@@ -159,7 +176,6 @@ internal static class SafeOpenCli
             return 1;
         }
 
-        IContextMenuInstaller installer = new ContextMenuInstaller(new WindowsRegistry());
         await installer.InstallAsync(exePath, cancellationToken).ConfigureAwait(false);
         Console.WriteLine($"Installed per-user 'Safe Open' context menu for: {exePath}");
         Console.WriteLine("On Windows 11 it appears under 'Show more options' (Shift+F10).");
@@ -168,19 +184,73 @@ internal static class SafeOpenCli
 
     private static async Task<int> UninstallContextMenuAsync(CancellationToken cancellationToken)
     {
+        var environment = PackageEnvironment.Instance;
         var registry = new WindowsRegistry();
-        IContextMenuInstaller installer = new ContextMenuInstaller(registry);
+        var installer = CreateContextMenuInstaller(environment, registry);
         await installer.UninstallAsync(cancellationToken).ConfigureAwait(false);
-        Console.WriteLine("Removed SafeOpen context menu keys (HKCU only).");
 
-        var autostart = new AutostartInstaller(registry);
-        await autostart.DisableAsync(cancellationToken).ConfigureAwait(false);
-        Console.WriteLine("Removed SafeOpen autostart Run value (if present).");
+        if (installer.UsesManifestRegistration)
+        {
+            Console.WriteLine(
+                "Packaged uninstall: context menu stays until the MSIX package is removed.");
+        }
+        else
+        {
+            Console.WriteLine("Removed SafeOpen context menu keys (HKCU only).");
+        }
+
+        var autostart = CreateAutostartInstaller(environment, registry);
+        try
+        {
+            await autostart.DisableAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+
+        Console.WriteLine(
+            autostart.UsesStartupTask
+                ? "Disabled SafeOpen startup task (if it was enabled)."
+                : "Removed SafeOpen autostart Run value (if present).");
         return 0;
     }
 
     private static async Task<int> SetAutostartAsync(bool enable, CancellationToken cancellationToken)
     {
+        var environment = PackageEnvironment.Instance;
+        var installer = CreateAutostartInstaller(environment);
+
+        if (installer.UsesStartupTask)
+        {
+            try
+            {
+                if (enable)
+                {
+                    await installer.EnableAsync(executablePath: "unused", cancellationToken)
+                        .ConfigureAwait(false);
+                    Console.WriteLine(
+                        $"Autostart enabled via MSIX startup task '{SafeOpenPaths.StartupTaskId}'.");
+                    Console.WriteLine(
+                        "Windows launches SafeOpen at sign-in; the app starts the Downloads watcher.");
+                }
+                else
+                {
+                    await installer.DisableAsync(cancellationToken).ConfigureAwait(false);
+                    Console.WriteLine(
+                        $"Autostart disabled (startup task '{SafeOpenPaths.StartupTaskId}').");
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+                return 1;
+            }
+
+            return 0;
+        }
+
         var exePath = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
         {
@@ -188,7 +258,6 @@ internal static class SafeOpenCli
             return 1;
         }
 
-        var installer = new AutostartInstaller(new WindowsRegistry());
         if (enable)
         {
             await installer.EnableAsync(exePath, cancellationToken).ConfigureAwait(false);
@@ -202,6 +271,21 @@ internal static class SafeOpenCli
         }
 
         return 0;
+    }
+
+    private static ContextMenuInstaller CreateContextMenuInstaller(
+        IRuntimeEnvironment environment,
+        IRegistry? registry = null) =>
+        new(registry ?? new WindowsRegistry(), environment);
+
+    private static AutostartInstaller CreateAutostartInstaller(
+        IRuntimeEnvironment environment,
+        IRegistry? registry = null)
+    {
+        IStartupTaskController? startup = environment.IsPackaged
+            ? new WinRtStartupTaskController()
+            : null;
+        return new AutostartInstaller(registry ?? new WindowsRegistry(), environment, startup);
     }
 
     private static async Task<int> RunUndoAsync(bool listOnly, CancellationToken cancellationToken)
@@ -745,11 +829,14 @@ internal static class SafeOpenCli
               --scan          With --dry-run, run Defender + VirusTotal and print the verdict.
               --no-sort       Open in place; do not move into the rule sort folder.
               --install       Register the per-user "Safe Open" right-click menu (HKCU).
-              --uninstall     Remove SafeOpen's context-menu keys and autostart Run value.
+                              Packaged: reports the MSIX File Explorer context menu (no registry write).
+              --uninstall     Remove SafeOpen's context-menu keys and autostart (unpackaged).
+                              Packaged: disables the startup task; context menu stays with the package.
               --undo          Reverse the most recent move that has not been undone.
               --list          With --undo, show the last 20 recorded moves.
               --watch         Tray icon watching Downloads (scan + notify only; never auto-opens).
-              --autostart     on|off — start --watch with Windows (HKCU Run\SafeOpen). Off by default.
+              --autostart     on|off — start the watcher with Windows.
+                              Unpackaged: HKCU Run\SafeOpen. Packaged: windows.startupTask. Off by default.
               --set-vt-key    Prompt for a VirusTotal API key (hidden input) and store it with DPAPI.
               --version, -V   Print the SafeOpen version and exit.
               --help, -h      Show this help.

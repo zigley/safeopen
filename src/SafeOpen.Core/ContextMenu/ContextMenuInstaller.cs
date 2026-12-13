@@ -1,23 +1,45 @@
 using SafeOpen.Core.Abstractions;
+using SafeOpen.Core.Packaging;
 using SafeOpen.Core.Paths;
 
 namespace SafeOpen.Core.ContextMenu;
 
 /// <summary>
-/// Writes/removes the per-user HKCU *\shell\SafeOpen verb via <see cref="IRegistry"/>.
+/// Writes/removes the per-user HKCU *\shell\SafeOpen verb via <see cref="IRegistry"/>
+/// when unpackaged. When packaged, the verb comes from the MSIX
+/// <c>windows.fileExplorerContextMenus</c> extension instead of registry writes.
 /// </summary>
 public sealed class ContextMenuInstaller : IContextMenuInstaller
 {
     private readonly IRegistry _registry;
+    private readonly IRuntimeEnvironment _environment;
 
     public ContextMenuInstaller(IRegistry registry)
+        : this(registry, PackageEnvironment.Instance)
+    {
+    }
+
+    public ContextMenuInstaller(IRegistry registry, IRuntimeEnvironment environment)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+        _environment = environment ?? throw new ArgumentNullException(nameof(environment));
     }
+
+    /// <summary>
+    /// True when the process has package identity and context menus are manifest-declared.
+    /// </summary>
+    public bool UsesManifestRegistration => _environment.IsPackaged;
 
     public Task InstallAsync(string executablePath, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (_environment.IsPackaged)
+        {
+            // Manifest desktop4/desktop5 FileExplorerContextMenus + COM IExplorerCommand.
+            return Task.CompletedTask;
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
 
         var fullExe = Path.GetFullPath(executablePath.Trim());
@@ -41,6 +63,12 @@ public sealed class ContextMenuInstaller : IContextMenuInstaller
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (_environment.IsPackaged)
+        {
+            // Cannot remove a manifest-declared Explorer command without uninstalling the package.
+            return Task.CompletedTask;
+        }
+
         // Only remove SafeOpen's own keys — never touch other shell verbs.
         _registry.DeleteKeyTree(SafeOpenPaths.ContextMenuShellKey);
         return Task.CompletedTask;
@@ -49,6 +77,12 @@ public sealed class ContextMenuInstaller : IContextMenuInstaller
     public Task<bool> IsInstalledAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (_environment.IsPackaged)
+        {
+            return Task.FromResult(true);
+        }
+
         return Task.FromResult(_registry.KeyExists(SafeOpenPaths.ContextMenuCommandKey));
     }
 }
