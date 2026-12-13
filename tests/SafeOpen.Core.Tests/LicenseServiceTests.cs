@@ -57,6 +57,28 @@ public sealed class LicenseServiceTests
     }
 
     [Fact]
+    public async Task Evaluate_returns_active_even_when_cache_write_throws()
+    {
+        var clock = new FakeClock();
+        var cache = new ThrowingLicenseCache();
+        var source = new ScriptedEntitlementSource
+        {
+            Next = new LicenseEntitlement(
+                LicenseKind.Subscription,
+                IsActive: true,
+                ExpirationUtc: clock.UtcNow.AddDays(30),
+                SkuStoreId: "sku",
+                QueriedAtUtc: clock.UtcNow,
+                QuerySucceeded: true)
+        };
+        var service = new LicenseService(true, source, cache, clock);
+
+        var result = await service.EvaluateAsync();
+        Assert.Equal(LicenseAccessState.Active, result.State);
+        Assert.True(result.AllowsFeatures);
+    }
+
+    [Fact]
     public async Task JsonLicenseCache_round_trips()
     {
         var path = Path.Combine(Path.GetTempPath(), "SafeOpenTests", Guid.NewGuid().ToString("N"), "license-cache.json");
@@ -104,6 +126,18 @@ public sealed class LicenseServiceTests
             _status = null;
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class ThrowingLicenseCache : ILicenseCache
+    {
+        public Task<CachedLicenseStatus?> ReadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<CachedLicenseStatus?>(null);
+
+        public Task WriteAsync(CachedLicenseStatus status, CancellationToken cancellationToken = default) =>
+            throw new IOException("simulated lock conflict");
+
+        public Task ClearAsync(CancellationToken cancellationToken = default) =>
+            throw new IOException("simulated lock conflict");
     }
 
     private sealed class ScriptedEntitlementSource : ILicenseEntitlementSource

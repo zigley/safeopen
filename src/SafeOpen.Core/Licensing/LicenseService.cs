@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SafeOpen.Core.Abstractions;
 
 namespace SafeOpen.Core.Licensing;
@@ -60,16 +61,29 @@ public sealed class LicenseService : ILicenseService
             now,
             _offlineGrace);
 
+        // Cache persistence is best-effort. A lock conflict or disk error must not
+        // discard an already-confirmed Active/Trial evaluation (watcher + UI can race).
         if (live.QuerySucceeded)
         {
-            var toCache = LicenseEvaluator.ToCacheEntry(live);
-            if (toCache is not null)
+            try
             {
-                await _cache.WriteAsync(toCache, cancellationToken).ConfigureAwait(false);
+                var toCache = LicenseEvaluator.ToCacheEntry(live);
+                if (toCache is not null)
+                {
+                    await _cache.WriteAsync(toCache, cancellationToken).ConfigureAwait(false);
+                }
+                else if (LicenseEvaluator.ShouldClearCache(live))
+                {
+                    await _cache.ClearAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
-            else if (LicenseEvaluator.ShouldClearCache(live))
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                await _cache.ClearAsync(cancellationToken).ConfigureAwait(false);
+                // Keep evaluation; offline grace may be weaker until the next successful write.
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+            {
+                // Defensive: never let cache plumbing fail a successful Store entitlement.
             }
         }
 

@@ -177,6 +177,7 @@ internal sealed class SubscriptionRequiredForm : Form
 
     /// <summary>
     /// Shows the gate when access is denied. Returns true if features may proceed.
+    /// Always shows WinForms UI on an STA / UI thread (marshals when needed).
     /// </summary>
     public static async Task<bool> EnsureAccessAsync(
         IWin32Window? owner,
@@ -184,12 +185,67 @@ internal sealed class SubscriptionRequiredForm : Form
         CancellationToken cancellationToken = default)
     {
         license ??= LicenseServices.Current;
-        var evaluation = await license.EvaluateAsync(cancellationToken).ConfigureAwait(true);
+        var evaluation = await license.EvaluateAsync(cancellationToken).ConfigureAwait(false);
         if (evaluation.AllowsFeatures)
         {
             return true;
         }
 
+        return await ShowDialogOnUiThreadAsync(owner, license).ConfigureAwait(false);
+    }
+
+    private static Task<bool> ShowDialogOnUiThreadAsync(IWin32Window? owner, ILicenseService license)
+    {
+        if (owner is Control control && control.IsHandleCreated)
+        {
+            if (control.InvokeRequired)
+            {
+                return Task.FromResult((bool)control.Invoke(() => ShowDialogCore(owner, license)));
+            }
+
+            return Task.FromResult(ShowDialogCore(owner, license));
+        }
+
+        // No owner window (CLI right-click path): after ConfigureAwait(false) we may be on
+        // the thread pool even though Main is [STAThread]. Always use a dedicated STA thread
+        // unless a WinForms sync context is already installed on this thread.
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
+            && SynchronizationContext.Current is WindowsFormsSynchronizationContext)
+        {
+            return Task.FromResult(ShowDialogCore(owner, license));
+        }
+
+        return ShowDialogOnDedicatedStaThreadAsync(owner, license);
+    }
+
+    private static Task<bool> ShowDialogOnDedicatedStaThreadAsync(
+        IWin32Window? owner,
+        ILicenseService license)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                ApplicationConfiguration.Initialize();
+                tcs.TrySetResult(ShowDialogCore(owner, license));
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "SafeOpen-SubscribeDialog"
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return tcs.Task;
+    }
+
+    private static bool ShowDialogCore(IWin32Window? owner, ILicenseService license)
+    {
         using var form = new SubscriptionRequiredForm(license);
         if (owner is not null)
         {

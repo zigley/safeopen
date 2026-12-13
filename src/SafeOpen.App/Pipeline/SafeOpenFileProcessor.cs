@@ -175,6 +175,7 @@ internal sealed class SafeOpenFileProcessor
 
         if (promptForSubscription)
         {
+            // EnsureAccessAsync marshals ShowDialog onto the UI/STA thread.
             var granted = await SubscriptionRequiredForm.EnsureAccessAsync(owner, _license, cancellationToken)
                 .ConfigureAwait(false);
             if (granted)

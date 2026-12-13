@@ -98,15 +98,25 @@ public sealed class JsonLicenseCache : ILicenseCache
                 CachedAtUtc = status.CachedAtUtc
             };
 
+            // Share.Read lets another SafeOpen process read while we write; Create still
+            // replaces contents. IO failures are swallowed so callers can treat cache as optional.
             await using var stream = new FileStream(
                 _path,
                 FileMode.Create,
                 FileAccess.Write,
-                FileShare.None,
+                FileShare.Read,
                 bufferSize: 4096,
                 useAsync: true);
             await JsonSerializer.SerializeAsync(stream, dto, JsonOptions, cancellationToken)
                 .ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            // Best-effort; entitlement evaluation must not depend on cache durability.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Best-effort.
         }
         finally
         {
