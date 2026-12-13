@@ -113,4 +113,26 @@ if (Test-Path $startupStateRoot) {
     Write-Host "Startup SystemAppData present: $startupStateRoot"
 }
 
+Write-Host "Checking --license-status with SAFEOPEN_FAKE_LICENSE=active..."
+$previousFake = $env:SAFEOPEN_FAKE_LICENSE
+try {
+    $env:SAFEOPEN_FAKE_LICENSE = "active"
+    $licenseOutput = & $workingAlias --license-status 2>&1 | Out-String
+    Write-Host $licenseOutput
+    if ($LASTEXITCODE -ne 0) {
+        throw "--license-status with fake active failed with exit code $LASTEXITCODE"
+    }
+    if ($licenseOutput -notmatch "Active|Trial|OfflineGrace|NotRequired") {
+        throw "Unexpected --license-status output (expected an allowing state)."
+    }
+}
+finally {
+    if ($null -eq $previousFake) {
+        Remove-Item Env:SAFEOPEN_FAKE_LICENSE -ErrorAction SilentlyContinue
+    }
+    else {
+        $env:SAFEOPEN_FAKE_LICENSE = $previousFake
+    }
+}
+
 Write-Host "Smoke test passed."

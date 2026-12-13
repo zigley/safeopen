@@ -12,6 +12,11 @@ public static class SafeOpenPaths
     public const string ApiKeyFileName = "vt.key";
 
     /// <summary>
+    /// Cached Store subscription status for offline grace (see <c>LicensePolicy.OfflineGracePeriod</c>).
+    /// </summary>
+    public const string LicenseCacheFileName = "license-cache.json";
+
+    /// <summary>
     /// Relative HKCU path for the per-user "Safe Open" shell verb (no admin required).
     /// Full path: HKCU\Software\Classes\*\shell\SafeOpen
     /// </summary>
