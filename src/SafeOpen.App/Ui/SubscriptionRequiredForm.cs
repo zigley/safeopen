@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using SafeOpen.App.Licensing;
 using SafeOpen.Core.Abstractions;
 using SafeOpen.Core.Licensing;
@@ -206,15 +207,36 @@ internal sealed class SubscriptionRequiredForm : Form
             return Task.FromResult(ShowDialogCore(owner, license));
         }
 
-        // No owner window (CLI right-click path): after ConfigureAwait(false) we may be on
-        // the thread pool even though Main is [STAThread]. Always use a dedicated STA thread
-        // unless a WinForms sync context is already installed on this thread.
+        // Already on the WinForms UI thread (menu click before awaits, etc.).
         if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
             && SynchronizationContext.Current is WindowsFormsSynchronizationContext)
         {
             return Task.FromResult(ShowDialogCore(owner, license));
         }
 
+        // Tray / Application.Run is already pumping messages. Rejoin that UI thread —
+        // never call ApplicationConfiguration.Initialize again (throws after first HWND).
+        if (AsyncOperationManager.SynchronizationContext is WindowsFormsSynchronizationContext ui)
+        {
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ui.Post(
+                _ =>
+                {
+                    try
+                    {
+                        tcs.TrySetResult(ShowDialogCore(owner, license));
+                    }
+                    catch (Exception ex)
+                    {
+                        tcs.TrySetException(ex);
+                    }
+                },
+                state: null);
+            return tcs.Task;
+        }
+
+        // Cold CLI path: no WinForms message loop yet. Dedicated STA thread; do not call
+        // ApplicationConfiguration.Initialize (caller / main already may have).
         return ShowDialogOnDedicatedStaThreadAsync(owner, license);
     }
 
@@ -227,7 +249,6 @@ internal sealed class SubscriptionRequiredForm : Form
         {
             try
             {
-                ApplicationConfiguration.Initialize();
                 tcs.TrySetResult(ShowDialogCore(owner, license));
             }
             catch (Exception ex)
