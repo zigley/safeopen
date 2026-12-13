@@ -104,6 +104,9 @@ SafeOpen.exe --autostart off
 
 # Print version
 SafeOpen.exe --version
+
+# Print Store subscription / trial / offline-grace state
+SafeOpen.exe --license-status
 ```
 
 `--dry-run` (alias `-n`) prints claimed type, detected type, mismatch/high-risk flags, chosen opener, and the planned sort path. It does **not** move files, does **not** launch an app, and does **not** scan unless `--scan` is also passed.
@@ -268,6 +271,51 @@ Get a free key at: https://www.virustotal.com/gui/my-apikey
 
 SafeOpen only sends the SHA-256 hash. Privacy: the file bytes never leave your machine for VirusTotal. The Downloads watcher queues VT lookups to respect the per-minute cap without dropping scans.
 
+## Pricing and subscription
+
+SafeOpen’s **Microsoft Store** build is **paid via a Store subscription add-on** (not Stripe). Billing, trials, and renewals go through the customer’s Microsoft account.
+
+| Item | Choice |
+|------|--------|
+| App listing | Free to install (features gated by add-on) |
+| Add-on type | **Subscription** (Durable subscription add-on) |
+| Billing period | **Monthly** |
+| Target price | **$2.50 / month** — Store price tiers use $0.10 steps from $0.99 (e.g. $2.39, **$2.49**, $2.59). **$2.50 is not a tier**; use the nearest tier **$2.49 USD** (confirm in Partner Center → view conversion table). See [Set and schedule pricing](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/add-on/schedule-pricing-changes) and [CLI price tier table](https://learn.microsoft.com/en-us/windows/apps/publish/msstore-dev-cli/commands). |
+| Free trial | Owner intent: **14 days**. Partner Center only offers **1 week** or **1 month** for subscription add-ons ([Enter add-on properties](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/add-on/enter-app-properties), [Enable subscription add-ons](https://learn.microsoft.com/en-us/windows/uwp/monetize/enable-subscription-add-ons-for-your-app)). **Recommend 1 month** so the trial covers at least 14 days. Trial length cannot be changed after the add-on is published. |
+
+### Partner Center steps (create the add-on)
+
+Do this in Partner Center after the app product exists (owner account — not automated in this repo):
+
+1. Open the **SafeOpen** app → **Add-ons** → **Create a new add-on**.
+2. **Product type:** **Subscription** ([enable subscription add-ons](https://learn.microsoft.com/en-us/windows/uwp/monetize/enable-subscription-add-ons-for-your-app)).
+3. Choose a **product ID** / Store ID you will paste into code (see below). Keep it stable.
+4. **Properties:** Subscription period **Monthly**; Free trial **1 month** (nearest available option to a 14-day trial); Content type typically **Electronic software download**.
+5. **Pricing and availability:** set base price to the **$2.49 USD** tier (or the Partner Center tier that maps to ~$2.49). Do **not** leave the default **Free** — subscription prices **cannot be raised** after publish ([price and availability](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/add-on/price-and-availability)).
+6. Complete store listing fields for the add-on and **submit / publish** the add-on.
+7. Copy the add-on’s **Store ID** and paste it into:
+   - `src/SafeOpen.App/Licensing/StoreSubscriptionIds.cs` → `MonthlySubscriptionStoreId`
+   - Document it in [`packaging/StoreIdentity.placeholders.md`](packaging/StoreIdentity.placeholders.md)
+
+Until that Store ID replaces `PLACEHOLDER_SAFEOPEN_SUB_MONTHLY`, packaged builds treat the subscription as missing (Subscribe UI) unless you set a fake license for testing.
+
+### Runtime gating
+
+- **Packaged (MSIX / Store):** scanning, opening, and sorting require an **Active** subscription or **Trial**. Right-click, drag-drop, and watcher entry points share the same gate. The Downloads watcher **never auto-opens** and skips scans when the license has lapsed (balloon: subscribe).
+- **Unpackaged zip:** ungated (local/dev build).
+- **Offline grace:** last known Active/Trial status is cached in `%AppData%\SafeOpen\license-cache.json` for **72 hours** if the Store cannot be queried. Documented in code as `LicensePolicy.OfflineGracePeriod`.
+- **APIs used:** `Windows.Services.Store.StoreContext` — `GetAppLicenseAsync` / `AddOnLicenses`, `GetAssociatedStoreProductsAsync` (`Durable`), `RequestPurchaseAsync`, with `WinRT.Interop.InitializeWithWindow` for desktop HWND ownership ([subscription sample](https://learn.microsoft.com/en-us/windows/uwp/monetize/enable-subscription-add-ons-for-your-app), [StoreContext desktop](https://learn.microsoft.com/en-us/windows/uwp/monetize/in-app-purchases-and-trials#using-the-storecontext-class-with-the-desktop-bridge), [InitializeWithWindow](https://learn.microsoft.com/en-us/windows/apps/develop/ui/display-ui-objects)).
+- **CLI:** `SafeOpen.exe --license-status` prints the evaluated state.
+- **Testing without Partner Center:** set `SAFEOPEN_FAKE_LICENSE` to `active`, `trial`, `expired`, or `offline` (see [`.env.example`](.env.example)). CI MSIX smoke uses `active` for `--license-status`.
+
+### Certification / Store risks
+
+- Subscription add-ons must be purchased **in-app** (not as a standalone Store listing product).
+- Customers need a valid payment instrument even to start a free trial; they can cancel during the trial.
+- Each customer can acquire a given subscription’s free trial **only once**.
+- Justify `runFullTrust` on the app submission; keep privacy policy URL current if personal data is collected.
+- Placeholder Store IDs / test-signed MSIX packages must not be submitted as production Store packages.
+
 ## Microsoft Store / MSIX packaging
 
 SafeOpen can ship as a full-trust packaged desktop app (MSIX) without dropping core features. The unpackaged zip release path is unchanged.
@@ -287,7 +335,7 @@ Local MSIX build (Windows + VS C++ build tools + Windows SDK):
 ./packaging/smoke-test-msix.ps1 -MsixPath artifacts/msix/SafeOpen.msix
 ```
 
-CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated in the job (never committed), installs it with `Add-AppxPackage`, smoke-tests `--version` via the app execution alias, checks startup-task + context-menu manifest registrations, and uploads artifact **`SafeOpen-msix`**.
+CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated in the job (never committed), installs it with `Add-AppxPackage`, smoke-tests `--version` via the app execution alias, checks startup-task + context-menu manifest registrations, runs `--license-status` with `SAFEOPEN_FAKE_LICENSE=active`, and uploads artifact **`SafeOpen-msix`**.
 
 ### Partner Center (owner steps; not automated here)
 
@@ -297,12 +345,12 @@ CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated 
    - `Package/Identity/Name` → `Identity/@Name`
    - `Package/Identity/Publisher` → `Identity/@Publisher` (`CN={GUID}`)
    - `Package/Properties/PublisherDisplayName` → `PublisherDisplayName`
-4. On submission, justify the restricted capability **`runFullTrust`** (Desktop Bridge / full-trust WinForms desktop app that launches Defender and default apps). Do not enable payments in this packaging PR.
+4. On submission, justify the restricted capability **`runFullTrust`** (Desktop Bridge / full-trust WinForms desktop app that launches Defender and default apps). Create the monthly subscription add-on as described under **Pricing and subscription** above (payments are Store-managed add-on billing, not a third-party processor).
 
 ### Runtime notes when packaged
 
 - HKCU shell / Run writes are **not** used; context menu and autostart come from the manifest.
-- `%AppData%\SafeOpen` (`vt.key`, `moves.log`, `rules.json`) is subject to MSIX AppData virtualization (private per-user/per-app copy for new files). Fine for app-private data; cleaned on uninstall.
+- `%AppData%\SafeOpen` (`vt.key`, `moves.log`, `rules.json`, `license-cache.json`) is subject to MSIX AppData virtualization (private per-user/per-app copy for new files). Fine for app-private data; cleaned on uninstall.
 - Full-trust (`mediumIL`) can still `Process.Start` `MpCmdRun.exe` and other apps (Bambu Studio / shell default).
 
 ## Layout

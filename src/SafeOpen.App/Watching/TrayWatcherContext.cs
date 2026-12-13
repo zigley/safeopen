@@ -30,6 +30,7 @@ internal sealed class TrayWatcherContext : ApplicationContext
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("Open SafeOpen", null, OnOpenSafeOpen));
+        menu.Items.Add(new ToolStripMenuItem("Subscribe / Restore…", null, OnSubscribe));
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Exit", null, OnExit));
@@ -55,10 +56,17 @@ internal sealed class TrayWatcherContext : ApplicationContext
 
     private void OnScanCompleted(object? sender, DownloadScanCompletedEventArgs e)
     {
-        var verdict = e.Verdict ?? OpenVerdict.Warn;
-
         void ShowTip()
         {
+            if (e.Result.ExitCode == Pipeline.SafeOpenFileProcessor.LicenseDeniedExitCode)
+            {
+                // Never auto-open; also do not treat license-denied as a scan result to click-open.
+                _lastNotifiedPath = null;
+                TrayBalloon.ShowLicenseRequired(_tray, e.Result.Message);
+                return;
+            }
+
+            var verdict = e.Verdict ?? OpenVerdict.Warn;
             _lastNotifiedPath = e.FilePath;
             TrayBalloon.ShowScanResult(_tray, e.FilePath, verdict);
         }
@@ -91,6 +99,21 @@ internal sealed class TrayWatcherContext : ApplicationContext
     private void OnOpenSafeOpen(object? sender, EventArgs e) =>
         ShowMainForm(startWatchingCheckbox: true);
 
+    private async void OnSubscribe(object? sender, EventArgs e)
+    {
+        try
+        {
+            await Ui.SubscriptionRequiredForm.EnsureAccessAsync(owner: _mainForm).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Could not refresh subscription:{Environment.NewLine}{ex.Message}",
+                "SafeOpen",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
     private void ShowMainForm(bool startWatchingCheckbox)
     {
         if (_mainForm is null || _mainForm.IsDisposed)

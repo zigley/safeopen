@@ -339,9 +339,22 @@ public sealed class MainForm : Form
     {
         RunOnUi(() =>
         {
+            var name = Path.GetFileName(e.FilePath);
+            if (e.Result.ExitCode == SafeOpenFileProcessor.LicenseDeniedExitCode)
+            {
+                _lastNotifiedPath = null;
+                if (_ownedTray is not null)
+                {
+                    TrayBalloon.ShowLicenseRequired(_ownedTray, e.Result.Message);
+                }
+
+                AppendRow(name, "?", "License", e.Result.Message ?? "Subscription required.");
+                SetStatus(e.Result.Message ?? "Subscription required.");
+                return;
+            }
+
             _lastNotifiedPath = e.FilePath;
             var verdict = e.Verdict ?? OpenVerdict.Warn;
-            var name = Path.GetFileName(e.FilePath);
             if (_ownedTray is not null)
             {
                 TrayBalloon.ShowScanResult(_ownedTray, e.FilePath, verdict);
@@ -351,7 +364,6 @@ public sealed class MainForm : Form
             SetStatus($"Scanned download: {name} → {verdict}");
         });
     }
-
     private void AppendRow(string file, string type, string verdict, string destination)
     {
         RunOnUi(() =>
