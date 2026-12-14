@@ -10,10 +10,48 @@
     <ApplicationIcon />
     <StartupObject>SafeOpen.App.Program</StartupObject>
     <Description>SafeOpen Windows UI and OS integration.</Description>
+    <!-- Publish defaults for the shipping win-x64 utility build. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <EnableCompressionInSingleFile Condition="'$(EnableCompressionInSingleFile)' == ''">true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\SafeOpen.Core\SafeOpen.Core.csproj" />
   </ItemGroup>
+
+  <!-- When publishing win-x64, drop every non-win-x64 native and debugger helper. -->
+  <Target Name="TrimNonWinX64NativesAndDebugHelpers"
+          AfterTargets="ComputeFilesToPublish"
+          Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <ItemGroup>
+      <!-- RID-folder natives that are not win-x64 (linux/osx/arm64/x86/musl/wasm). -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/')) And !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/win-x64/'))" />
+
+      <!-- Flat-copied foreign shared libraries. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Extension)' == '.so'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Extension)' == '.dylib'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Extension)' == '.a'" />
+
+      <!-- Magick architecture variants that must not ship on win-x64. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Filename)%(Extension)' == 'Magick.Native-Q8-arm64.dll'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Filename)%(Extension)' == 'Magick.Native-Q8-x86.dll'" />
+
+      <!-- Runtime debugging helpers not needed in the customer build. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Filename)' == 'createdump'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="$([System.String]::Copy('%(Filename)').StartsWith('mscordaccore'))" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Filename)' == 'mscordbi'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="$([System.String]::Copy('%(Filename)').StartsWith('Microsoft.DiaSymReader'))" />
+    </ItemGroup>
+  </Target>
 
 </Project>

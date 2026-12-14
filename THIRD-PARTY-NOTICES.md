@@ -1,12 +1,13 @@
 # Third-party notices
 
-SafeOpen conversion depends on the following open-source components. Full Magick.NET / ImageMagick delegate notices are redistributed from the Magick.NET-Q8-AnyCPU package `Notice.txt`.
+SafeOpen conversion depends on the following open-source components. Full Magick.NET / ImageMagick delegate notices are redistributed from the Magick.NET-Q8-x64 package `Notice.txt`.
 
 ## Magick.NET / ImageMagick
 
 - **Magick.NET** — Apache License 2.0 (Dirk Lemstra)
 - **ImageMagick** — ImageMagick License (https://imagemagick.org/license/)
-- Native delegates shipped with Magick.NET-Q8-AnyCPU 15.1.2 include **libheif** under **LGPL-3.0** (not GPL/AGPL for the library itself). Other delegates use permissive licenses (BSD, MIT, Apache-2.0, zlib, etc.) as listed in Magick.NET `Notice.txt`.
+- Native delegates shipped with Magick.NET-Q8-x64 15.1.2 include **libheif** under **LGPL-3.0** (not GPL/AGPL for the library itself). Other delegates use permissive licenses (BSD, MIT, Apache-2.0, zlib, etc.) as listed in Magick.NET `Notice.txt`.
+- Shipping builds include **win-x64 natives only** (no linux/osx/arm64 Magick or PDFium binaries in the published exe/MSIX).
 
 ### libheif (excerpt)
 
@@ -43,12 +44,13 @@ General Public License.
 ```
 
 The complete Magick.NET `Notice.txt` for the pinned package version is vendored at
-[docs/Magick.NET-Notice.txt](docs/Magick.NET-Notice.txt) and published on NuGet as Magick.NET-Q8-AnyCPU 15.1.2.
+[docs/Magick.NET-Notice.txt](docs/Magick.NET-Notice.txt) and published on NuGet as Magick.NET-Q8-x64 15.1.2.
 
 ## PDFtoImage
 
 - **PDFtoImage** 4.1.1 — MIT License (David Sungaila)
 - Uses **PDFium** (BSD-style / Apache-2.0 components via Chromium PDFium) and **SkiaSharp** (BSD-3-Clause)
+- Published packages ship only the **win-x64** `pdfium.dll` (Linux/macOS/WASM/arm64/x86 PDFium assets are stripped at publish).
 
 Verified: https://github.com/sungaila/PDFtoImage/blob/master/LICENSE (MIT)
 
