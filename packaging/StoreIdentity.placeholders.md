@@ -11,15 +11,8 @@ Before submitting to the Microsoft Store, replace the placeholder values in
 | `Package/Properties/PublisherDisplayName` | Package/Properties/PublisherDisplayName | `SafeOpen Placeholder Publisher` |
 | `DisplayName` / listing name | Reserved app name | `SafeOpen` |
 
-## Subscription add-on Store IDs (PLACEHOLDERS)
-
-| Code constant | Partner Center field | Placeholder in this repo |
-|---|---|---|
-| `StoreSubscriptionIds.MonthlySubscriptionStoreId` in `src/SafeOpen.App/Licensing/StoreSubscriptionIds.cs` | Monthly add-on **Store ID** | `PLACEHOLDER_SAFEOPEN_SUB_MONTHLY` |
-| `StoreSubscriptionIds.YearlySubscriptionStoreId` | Yearly add-on **Store ID** | `PLACEHOLDER_SAFEOPEN_SUB_YEARLY` |
-| `LicensePolicy.MonthlySubscriptionProductIdPlaceholder` / `YearlySubscriptionProductIdPlaceholder` in Core | same | same |
-
-After you create the **monthly** and **yearly** subscription add-ons in Partner Center (see README **Pricing and subscription**), paste both Store IDs into `StoreSubscriptionIds`. Until then, packaged builds treat the add-ons as missing (Subscribe UI / expired) unless `SAFEOPEN_FAKE_LICENSE` is set for testing.
+SafeOpen is a **free** Store app (no subscription add-ons). Keep the Store identity placeholders
+above so MSIX packaging and Partner Center submission still work. Price the listing as Free.
 
 ## Privacy policy URL (Store listing)
 

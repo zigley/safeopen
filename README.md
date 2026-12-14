@@ -1,22 +1,22 @@
 # SafeOpen
 
-Personal Windows 10/11 tool that lets you open downloads and other files more carefully:
+**Free and open source** (MIT) Windows 10/11 tool that lets you open downloads and other files more carefully:
 
 1. **Detect** — compare magic bytes to the extension (warn on mismatches such as an EXE renamed to `.pdf`)
 2. **Scan** — Microsoft Defender on that one file (on-device; files are never uploaded)
 3. **Warn** — flagged files need an explicit **Open anyway**
 4. **Route** — STL/3MF open in Bambu Studio when configured; everything else uses the shell default
 5. **Sort** — optional move into matching folders (never overwrite; undoable)
+6. **Convert** — images, PDF, mesh, and Word→PDF when helpers are available (same Defender scan gate)
 
 A Defender **Clean** verdict means Defender did not report a threat for that scan — it does **not** guarantee a file is harmless. Runtime data stays under `%AppData%\SafeOpen`, never in git.
 
+Optional **Donate** (PayPal) and a small **Sponsored / Affiliate** spot help support the project. Both are dismissible / optional; no accounts, no tracking SDKs. See [Privacy](https://zigley.github.io/safeopen/privacy.html).
+
 ## Download
 
-Get the latest Windows build from GitHub Releases:
-
-**https://github.com/zigley/safeopen/releases/latest**
-
-Download `SafeOpen-v*-win-x64.zip`, unzip it to a permanent folder such as `%LOCALAPPDATA%\Programs\SafeOpen`, then run `SafeOpen.exe --install`. See [docs/release-notes/v1.0.0.md](docs/release-notes/v1.0.0.md) for setup, SmartScreen notes, and uninstall steps. Verify the zip against `SHA256SUMS.txt` on the release.
+- **GitHub Releases** (zip): **https://github.com/zigley/safeopen/releases/latest** — download `SafeOpen-v*-win-x64.zip`, unzip to a permanent folder such as `%LOCALAPPDATA%\Programs\SafeOpen`, then run `SafeOpen.exe --install`. See [docs/release-notes/v1.0.0.md](docs/release-notes/v1.0.0.md). Verify against `SHA256SUMS.txt`.
+- **Microsoft Store** — free listing (same app; packaging identity placeholders in `Package.appxmanifest`).
 
 ## Status
 
@@ -102,9 +102,6 @@ SafeOpen.exe --autostart off
 # Print version
 SafeOpen.exe --version
 
-# Print Store subscription / trial / offline-grace state
-SafeOpen.exe --license-status
-
 # Convert (scans first; refuses if flagged). Output next to source unless --out is set.
 SafeOpen.exe --convert C:\Users\You\Downloads\photo.png --to jpg
 SafeOpen.exe --convert a.png --convert b.png --to pdf --out C:\Users\You\Desktop
@@ -117,7 +114,7 @@ SafeOpen.exe --convert C:\Users\You\Downloads\model.stl
 
 ## Convert
 
-Paid feature in packaged Store builds (same subscription/trial gate as scan/open/sort). Unpackaged zip builds stay ungated.
+Free for everyone (packaged Store and unpackaged zip). Scans with Defender first and refuses conversion when the file is flagged unless you confirm.
 
 | From | To |
 |------|----|
@@ -272,54 +269,27 @@ Top-level flag:
 
 Executables and scripts are never auto-opened or auto-sorted. If `rules.json` is missing or invalid JSON, SafeOpen reports the error and continues with built-in defaults (no crash). Older rules files that omit `autoSort` keep sorting enabled.
 
-## Pricing and subscription
+## Free, open source, and support
 
-SafeOpen’s **Microsoft Store** build is **paid via Store subscription add-ons** (not Stripe). Billing, trials, and renewals go through the customer’s Microsoft account. An active **monthly or yearly** add-on unlocks features.
+SafeOpen is **free for everyone** — every feature (including convert) works in both the Microsoft Store (free listing) and GitHub Releases builds. There is **no Store subscription**, trial gate, or paid unlock.
 
-| Item | Choice |
-|------|--------|
-| App listing | Free to install (features gated by add-on) |
-| Add-on type | **Subscription** (Durable subscription add-ons) — create **two** |
-| Monthly | Period **Monthly**, price **$2.49 USD** |
-| Yearly | Period **1 year**, price **$14.99 USD** (about **50%** savings vs 12 × $2.49) |
-| Free trial | Same on both add-ons. Owner intent: **14 days**. Partner Center only offers **1 week** or **1 month** ([Enter add-on properties](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/add-on/enter-app-properties)). **Recommend 1 month** so the trial covers at least 14 days. Trial length cannot be changed after publish. |
+Optional support (non-blocking):
 
-See [Set and schedule pricing](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/add-on/schedule-pricing-changes) and [CLI price tier table](https://learn.microsoft.com/en-us/windows/apps/publish/msstore-dev-cli/commands).
+| Feature | Behavior |
+|---------|----------|
+| **Donate** | Help → Donate / About → Donate opens PayPal in the default browser. A small dismissible prompt may appear at most once every **10** successful opens/conversions (never on first run, never during a scan). **Don’t show again** is stored in `%AppData%\SafeOpen\settings.json`. |
+| **Sponsored / Affiliate spot** | Fixed ~320×60 box on the main window. Loads [`sponsor/spot.json`](sponsor/spot.json) from this repo (`https://raw.githubusercontent.com/zigley/safeopen/main/sponsor/spot.json`), caches the last good copy under `%AppData%\SafeOpen`, https-only, 5 s / 256 KB JSON / 1 MB image caps. Always shows the FTC disclosure label (`Sponsored` or `Affiliate link`). Hidden if offline or invalid. |
 
-### Partner Center steps (create both add-ons)
+### Owner: set PayPal and affiliate links
 
-Do this in Partner Center after the app product exists (owner account — not automated in this repo):
+1. **Fallback PayPal URL (code constant):** edit `src/SafeOpen.Core/Sponsorship/DonateUrls.cs` → `FallbackPayPalDonateUrl` (placeholder `hosted_button_id=REPLACE_ME`).
+2. **Live remote config (preferred):** edit [`sponsor/spot.json`](sponsor/spot.json) on `main` — set `donateUrl` and each spot’s `text` / `imageUrl` / `linkUrl` / `label` (or the optional `spots` rotation list). Example entries are clearly marked; replace them before relying on production traffic.
 
-1. Open the **SafeOpen** app → **Add-ons** → **Create a new add-on** ([enable subscription add-ons](https://learn.microsoft.com/en-us/windows/uwp/monetize/enable-subscription-add-ons-for-your-app)).
-2. Create the **monthly** subscription: period **Monthly**; free trial **1 month**; price **$2.49 USD**. Do **not** leave Free — subscription prices **cannot be raised** after publish ([price and availability](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/add-on/price-and-availability)).
-3. Create the **yearly** subscription the same way: period **1 year**; same free trial; price **$14.99 USD**.
-4. Complete store listing fields for each add-on and **submit / publish**.
-5. Paste both **Store IDs** into:
-   - `src/SafeOpen.App/Licensing/StoreSubscriptionIds.cs` → `MonthlySubscriptionStoreId` and `YearlySubscriptionStoreId`
-   - Document them in [`packaging/StoreIdentity.placeholders.md`](packaging/StoreIdentity.placeholders.md)
-
-Until those IDs replace `PLACEHOLDER_SAFEOPEN_SUB_MONTHLY` / `PLACEHOLDER_SAFEOPEN_SUB_YEARLY`, packaged builds treat subscriptions as missing (Subscribe UI) unless you set a fake license for testing.
-
-### Runtime gating
-
-- **Packaged (MSIX / Store):** scanning, opening, sorting, and convert require an **Active** monthly **or** yearly subscription or **Trial**. Right-click, drag-drop, and watcher entry points share the same gate. The Subscribe screen offers both plans (Store prices via `GetAssociatedStoreProductsAsync` when available; fallback labels `$2.49 / month` and `$14.99 / year`). Purchases use `RequestPurchaseAsync` for the chosen plan.
-- **Unpackaged zip:** ungated (local/dev build).
-- **Offline grace:** last known Active/Trial status is cached in `%AppData%\SafeOpen\license-cache.json` for **72 hours** if the Store cannot be queried. Documented in code as `LicensePolicy.OfflineGracePeriod`.
-- **APIs used:** `Windows.Services.Store.StoreContext` — `GetAppLicenseAsync` / `AddOnLicenses`, `GetAssociatedStoreProductsAsync` (`Durable`), `RequestPurchaseAsync`, with `WinRT.Interop.InitializeWithWindow` for desktop HWND ownership ([subscription sample](https://learn.microsoft.com/en-us/windows/uwp/monetize/enable-subscription-add-ons-for-your-app), [StoreContext desktop](https://learn.microsoft.com/en-us/windows/uwp/monetize/in-app-purchases-and-trials#using-the-storecontext-class-with-the-desktop-bridge), [InitializeWithWindow](https://learn.microsoft.com/en-us/windows/apps/develop/ui/display-ui-objects)).
-- **CLI:** `SafeOpen.exe --license-status` prints the evaluated state and both add-on placeholder/Store IDs.
-- **Testing without Partner Center:** set `SAFEOPEN_FAKE_LICENSE` to `active`, `yearly`, `trial`, `expired`, or `offline` (see [`.env.example`](.env.example)). CI MSIX smoke uses `active` for `--license-status`.
-
-### Certification / Store risks
-
-- Subscription add-ons must be purchased **in-app** (not as a standalone Store listing product).
-- Customers need a valid payment instrument even to start a free trial; they can cancel during the trial.
-- Each customer can acquire a given subscription’s free trial **only once**.
-- Justify `runFullTrust` on the app submission; set the Store listing **privacy policy URL** to the GitHub Pages page below.
-- Placeholder Store IDs / test-signed MSIX packages must not be submitted as production Store packages.
+Rules enforced in code: https URLs only, size/time caps, fail silent / hide spot, open links in the default browser only, no tracking SDKs or cookies from SafeOpen.
 
 ## Microsoft Store / MSIX packaging
 
-SafeOpen can ship as a full-trust packaged desktop app (MSIX) without dropping core features. The unpackaged zip release path is unchanged.
+SafeOpen ships as a **free** full-trust packaged desktop app (MSIX) on the Microsoft Store and as an unpackaged zip on GitHub Releases.
 
 | Piece | Location |
 |-------|----------|
@@ -336,7 +306,7 @@ Local MSIX build (Windows + VS C++ build tools + Windows SDK):
 ./packaging/smoke-test-msix.ps1 -MsixPath artifacts/msix/SafeOpen.msix
 ```
 
-CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated in the job (never committed), installs it with `Add-AppxPackage`, smoke-tests `--version` via the app execution alias, checks startup-task + context-menu manifest registrations, runs `--license-status` with `SAFEOPEN_FAKE_LICENSE=active`, and uploads artifact **`SafeOpen-msix`**.
+CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated in the job (never committed), installs it with `Add-AppxPackage`, smoke-tests `--version` via the app execution alias, checks startup-task + context-menu manifest registrations, and uploads artifact **`SafeOpen-msix`**.
 
 ### Partner Center (owner steps; not automated here)
 
@@ -346,12 +316,12 @@ CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated 
    - `Package/Identity/Name` → `Identity/@Name`
    - `Package/Identity/Publisher` → `Identity/@Publisher` (`CN={GUID}`)
    - `Package/Properties/PublisherDisplayName` → `PublisherDisplayName`
-4. On submission, justify the restricted capability **`runFullTrust`** (Desktop Bridge / full-trust WinForms desktop app that launches Defender and default apps). Create the **monthly and yearly** subscription add-ons as described under **Pricing and subscription** above (payments are Store-managed add-on billing, not a third-party processor). Set the listing privacy policy URL to `https://zigley.github.io/safeopen/privacy.html`.
+4. Price the listing as **Free**. On submission, justify the restricted capability **`runFullTrust`** (Desktop Bridge / full-trust WinForms desktop app that launches Defender and default apps). Set the listing privacy policy URL to `https://zigley.github.io/safeopen/privacy.html`. No subscription add-ons.
 
 ### Runtime notes when packaged
 
 - HKCU shell / Run writes are **not** used; context menu and autostart come from the manifest.
-- `%AppData%\SafeOpen` (`moves.log`, `rules.json`, `license-cache.json`) is subject to MSIX AppData virtualization (private per-user/per-app copy for new files). Fine for app-private data; cleaned on uninstall. A legacy `vt.key` from older builds is deleted on startup if present.
+- `%AppData%\SafeOpen` (`moves.log`, `rules.json`, `settings.json`, sponsor cache) is subject to MSIX AppData virtualization (private per-user/per-app copy for new files). Fine for app-private data; cleaned on uninstall. A legacy `vt.key` from older builds is deleted on startup if present.
 - Full-trust (`mediumIL`) can still `Process.Start` `MpCmdRun.exe` and other apps (Bambu Studio / shell default).
 
 ## Layout
@@ -359,8 +329,10 @@ CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated 
 ```
 SafeOpen.sln
 Directory.Build.props
+LICENSE                      # MIT — Copyright (c) 2026 Zach Higley
+sponsor/spot.json            # Remote donate + sponsored/affiliate spot config (examples)
 src/
-  SafeOpen.Core/             # Detection, rules, routing, sorting, undo, packaging switches (testable on Linux)
+  SafeOpen.Core/             # Detection, rules, routing, sorting, undo, sponsorship (testable on Linux)
   SafeOpen.App/              # WinForms + CLI + tray watcher + Defender + Registry + StartupTask
   SafeOpen.ShellExtension/   # Native IExplorerCommand DLL for packaged context menus
 packaging/                   # Package.appxmanifest, MSIX build + smoke scripts
@@ -369,6 +341,7 @@ tests/
 .github/workflows/
   ci.yml                     # windows-latest: build/test/publish exe + MSIX artifact
   release.yml                # tag v*.*.*: test, publish zip + SHA256, GitHub Release
+  pages.yml                  # deploy docs/ to GitHub Pages
 docs/release-notes/          # Release body markdown (e.g. v1.0.0.md)
 docs/privacy.html            # Privacy policy (GitHub Pages)
 ```
@@ -382,10 +355,10 @@ Static policy: [`docs/privacy.html`](docs/privacy.html).
 
 CI deploys `/docs` via [`.github/workflows/pages.yml`](.github/workflows/pages.yml). Enable Pages once under **Settings → Pages → Source: GitHub Actions** if the workflow cannot create the environment by itself.
 
-SafeOpen processes files locally, uploads no files, scans with Microsoft Defender on the device, uses the Microsoft Store for payments, and does not include app analytics. Contact: [GitHub issues](https://github.com/zigley/safeopen/issues).
+SafeOpen is free and open source. It processes files locally, uploads no scanned files, uses Microsoft Defender on-device, may fetch a small JSON/image for the optional sponsor spot and donate URL from this GitHub repo (no tracking, no cookies, no personal data sent), and does not include app analytics. Contact: [GitHub issues](https://github.com/zigley/safeopen/issues).
 
 ## License
 
 MIT License. Copyright (c) 2026 Zach Higley. See [LICENSE](LICENSE).
 
-This repository is **public** — never commit secrets or personal info. Keep `%AppData%\SafeOpen` data off git.
+This repository is **public** — never commit secrets or personal info. Keep `%AppData%\SafeOpen` data off git. Contributions welcome via pull request.
