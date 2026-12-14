@@ -192,4 +192,31 @@ public sealed class SponsorConfigParserTests
         Assert.Equal(2, result.Config!.Spots.Count);
         Assert.Equal(DonateUrls.FallbackPayPalDonateUrl, result.Config.DonateUrl);
     }
+
+    [Fact]
+    public void Parses_pascal_case_property_names_from_cache_shape()
+    {
+        // Default System.Text.Json serialization uses PascalCase; the offline cache must still round-trip.
+        const string json = """
+            {
+              "DonateUrl": "https://www.paypal.com/donate/?business=TEST",
+              "Spots": [
+                {
+                  "Text": "Cached affiliate",
+                  "ImageUrl": null,
+                  "LinkUrl": "https://example.com/cached",
+                  "Label": "Affiliate link"
+                }
+              ]
+            }
+            """;
+
+        var result = SponsorConfigParser.Parse(json);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal("https://www.paypal.com/donate/?business=TEST", result.Config!.DonateUrl);
+        Assert.Single(result.Config.Spots);
+        Assert.Equal("Cached affiliate", result.Config.Spots[0].Text);
+        Assert.Equal("https://example.com/cached", result.Config.Spots[0].LinkUrl);
+    }
 }

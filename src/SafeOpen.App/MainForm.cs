@@ -208,8 +208,11 @@ public sealed class MainForm : Form
                 {
                     try
                     {
+                        // GDI+ keeps a reference to the stream; copy into an independent Bitmap
+                        // before disposing the MemoryStream.
                         await using var ms = new MemoryStream(bytes);
-                        image = Image.FromStream(ms);
+                        using var loaded = Image.FromStream(ms);
+                        image = new Bitmap(loaded);
                     }
                     catch
                     {
