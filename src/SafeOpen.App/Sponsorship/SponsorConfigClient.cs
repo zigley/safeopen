@@ -55,7 +55,7 @@ internal sealed class SponsorConfigClient : IDisposable
     {
         try
         {
-            var remote = SanitizeConfig(await TryFetchRemoteAsync(cancellationToken).ConfigureAwait(false));
+            var remote = await TryFetchRemoteAsync(cancellationToken).ConfigureAwait(false);
             if (remote is not null)
             {
                 _lastConfig = remote;
@@ -68,7 +68,8 @@ internal sealed class SponsorConfigClient : IDisposable
             // Fall through to cache.
         }
 
-        var cached = SanitizeConfig(TryReadCache());
+        // Only scrub retired demo spots from local cache (not live remote payloads).
+        var cached = SanitizeCachedConfig(TryReadCache());
         _lastConfig = cached;
         return cached;
     }
@@ -244,7 +245,7 @@ internal sealed class SponsorConfigClient : IDisposable
 
             var json = File.ReadAllText(_cacheJsonPath);
             var parsed = SponsorConfigParser.Parse(json);
-            return parsed.Success ? SanitizeConfig(parsed.Config) : null;
+            return parsed.Success ? parsed.Config : null;
         }
         catch
         {
@@ -253,17 +254,17 @@ internal sealed class SponsorConfigClient : IDisposable
     }
 
     /// <summary>
-    /// Drops placeholder EXAMPLE / example.com spots left by older caches so a failed remote
-    /// refresh cannot keep showing retired demo entries.
+    /// Drops retired demo spots that linked to example.com (the old EXAMPLE placeholders).
+    /// Applied only to local cache fallbacks, never to a successful remote fetch.
     /// </summary>
-    internal static SponsorRemoteConfig? SanitizeConfig(SponsorRemoteConfig? config)
+    internal static SponsorRemoteConfig? SanitizeCachedConfig(SponsorRemoteConfig? config)
     {
         if (config is null)
         {
             return null;
         }
 
-        var kept = config.Spots.Where(spot => !IsPlaceholderSpot(spot)).ToList();
+        var kept = config.Spots.Where(spot => !IsRetiredDemoSpot(spot)).ToList();
         if (kept.Count == config.Spots.Count)
         {
             return config;
@@ -276,16 +277,10 @@ internal sealed class SponsorConfigClient : IDisposable
         };
     }
 
-    private static bool IsPlaceholderSpot(SponsorSpot spot)
-    {
-        if (spot.Text.Contains("EXAMPLE", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return Uri.TryCreate(spot.LinkUrl, UriKind.Absolute, out var uri)
-            && uri.Host.Equals("example.com", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsRetiredDemoSpot(SponsorSpot spot) =>
+        Uri.TryCreate(spot.LinkUrl, UriKind.Absolute, out var uri)
+        && (uri.Host.Equals("example.com", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.Equals("www.example.com", StringComparison.OrdinalIgnoreCase));
 
     private void TryWriteImageCache(byte[] bytes, string imageUrl)
     {
