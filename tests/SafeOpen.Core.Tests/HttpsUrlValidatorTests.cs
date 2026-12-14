@@ -16,6 +16,21 @@ public sealed class HttpsUrlValidatorTests
         Assert.Equal(Uri.UriSchemeHttps, uri!.Scheme);
     }
 
+    [Fact]
+    public void Accepts_owner_paypal_donate_url_with_query_string()
+    {
+        var value = DonateUrls.FallbackPayPalDonateUrl;
+
+        Assert.True(HttpsUrlValidator.TryValidateHttpsUrl(value, out var uri, out var error));
+        Assert.Null(error);
+        Assert.NotNull(uri);
+        Assert.Equal(Uri.UriSchemeHttps, uri!.Scheme);
+        Assert.Equal("www.paypal.com", uri.Host, ignoreCase: true);
+        Assert.False(string.IsNullOrEmpty(uri.Query));
+        Assert.Contains("business=", uri.Query, StringComparison.Ordinal);
+        Assert.Contains("currency_code=USD", uri.Query, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

@@ -282,8 +282,8 @@ Optional support (non-blocking):
 
 ### Owner: set PayPal and affiliate links
 
-1. **Fallback PayPal URL (code constant):** edit `src/SafeOpen.Core/Sponsorship/DonateUrls.cs` → `FallbackPayPalDonateUrl` (placeholder `hosted_button_id=REPLACE_ME`).
-2. **Live remote config (preferred):** edit [`sponsor/spot.json`](sponsor/spot.json) on `main` — set `donateUrl` and each spot’s `text` / `imageUrl` / `linkUrl` / `label` (or the optional `spots` rotation list). Example entries are clearly marked; replace them before relying on production traffic.
+1. **Fallback PayPal URL (code constant):** `src/SafeOpen.Core/Sponsorship/DonateUrls.cs` → `FallbackPayPalDonateUrl` (already set to the owner’s PayPal donate link).
+2. **Live remote config (preferred):** edit [`sponsor/spot.json`](sponsor/spot.json) on `main` — `donateUrl` matches the same PayPal link; replace each spot’s `text` / `imageUrl` / `linkUrl` / `label` (or the optional `spots` rotation list). Affiliate/sponsor example entries are clearly marked; replace them before relying on production traffic.
 
 Rules enforced in code: https URLs only, size/time caps, fail silent / hide spot, open links in the default browser only, no tracking SDKs or cookies from SafeOpen.
 
