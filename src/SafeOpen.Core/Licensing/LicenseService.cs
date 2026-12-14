@@ -13,7 +13,8 @@ public sealed class LicenseService : ILicenseService
     private readonly ILicenseCache _cache;
     private readonly IClock _clock;
     private readonly TimeSpan _offlineGrace;
-    private readonly Func<IntPtr, CancellationToken, Task<LicensePurchaseResult>>? _purchase;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<SubscriptionPlanOffer>>>? _planOffers;
+    private readonly Func<IntPtr, string, CancellationToken, Task<LicensePurchaseResult>>? _purchase;
 
     public LicenseService(
         bool licensingRequired,
@@ -21,13 +22,15 @@ public sealed class LicenseService : ILicenseService
         ILicenseCache cache,
         IClock clock,
         TimeSpan? offlineGrace = null,
-        Func<IntPtr, CancellationToken, Task<LicensePurchaseResult>>? purchase = null)
+        Func<CancellationToken, Task<IReadOnlyList<SubscriptionPlanOffer>>>? planOffers = null,
+        Func<IntPtr, string, CancellationToken, Task<LicensePurchaseResult>>? purchase = null)
     {
         _licensingRequired = licensingRequired;
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _cache = cache ?? throw new ArgumentNullException(nameof(cache));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _offlineGrace = offlineGrace ?? LicensePolicy.OfflineGracePeriod;
+        _planOffers = planOffers;
         _purchase = purchase;
     }
 
@@ -90,10 +93,24 @@ public sealed class LicenseService : ILicenseService
         return evaluation;
     }
 
-    public Task<LicensePurchaseResult> RequestPurchaseAsync(
-        IntPtr ownerWindowHandle,
+    public Task<IReadOnlyList<SubscriptionPlanOffer>> GetPlanOffersAsync(
         CancellationToken cancellationToken = default)
     {
+        if (_planOffers is not null)
+        {
+            return _planOffers(cancellationToken);
+        }
+
+        return Task.FromResult(SubscriptionPlanCatalog.FallbackOffers());
+    }
+
+    public Task<LicensePurchaseResult> RequestPurchaseAsync(
+        IntPtr ownerWindowHandle,
+        string subscriptionStoreId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionStoreId);
+
         if (_purchase is null)
         {
             return Task.FromResult(new LicensePurchaseResult(
@@ -103,6 +120,6 @@ public sealed class LicenseService : ILicenseService
                 Message: "Purchase is not available from this license source."));
         }
 
-        return _purchase(ownerWindowHandle, cancellationToken);
+        return _purchase(ownerWindowHandle, subscriptionStoreId, cancellationToken);
     }
 }

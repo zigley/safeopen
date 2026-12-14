@@ -57,7 +57,10 @@ internal static class LicenseServices
                 licensingRequired: environment.IsPackaged,
                 source: fake,
                 cache: cache,
-                clock: clock);
+                clock: clock,
+                planOffers: _ => Task.FromResult(SubscriptionPlanCatalog.FallbackOffers(
+                    StoreSubscriptionIds.MonthlySubscriptionStoreId,
+                    StoreSubscriptionIds.YearlySubscriptionStoreId)));
         }
 
         var store = new StoreLicenseEntitlementSource(clock);
@@ -66,7 +69,8 @@ internal static class LicenseServices
             source: store,
             cache: cache,
             clock: clock,
-            purchase: (hwnd, ct) => store.RequestPurchaseAsync(hwnd, ct));
+            planOffers: ct => store.GetPlanOffersAsync(ct),
+            purchase: (hwnd, storeId, ct) => store.RequestPurchaseAsync(hwnd, storeId, ct));
     }
 
     public static string FormatStatusLine(LicenseEvaluation evaluation, ILicenseService service)
@@ -88,6 +92,7 @@ internal static class LicenseServices
             $"offline:    {evaluation.UsedOfflineCache}",
             $"summary:    {evaluation.Summary}",
             $"grace:      {LicensePolicy.OfflineGracePeriod.TotalHours:0}h cached Active/Trial",
-            $"addonId:    {StoreSubscriptionIds.MonthlySubscriptionStoreId}");
+            $"monthlyId:  {StoreSubscriptionIds.MonthlySubscriptionStoreId}",
+            $"yearlyId:   {StoreSubscriptionIds.YearlySubscriptionStoreId}");
     }
 }

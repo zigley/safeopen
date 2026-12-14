@@ -12,9 +12,13 @@ internal sealed class SubscriptionRequiredForm : Form
 {
     private readonly ILicenseService _license;
     private readonly Label _status;
-    private readonly Button _subscribeButton;
-    private readonly Button _refreshButton;
     private readonly Label _detail;
+    private readonly Button _monthlyButton;
+    private readonly Button _yearlyButton;
+    private readonly Button _refreshButton;
+    private readonly Label _savings;
+    private IReadOnlyList<SubscriptionPlanOffer> _offers =
+        SubscriptionPlanCatalog.FallbackOffers();
     private LicenseEvaluation? _lastEvaluation;
 
     public SubscriptionRequiredForm(ILicenseService? license = null)
@@ -26,8 +30,8 @@ internal sealed class SubscriptionRequiredForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        Width = 460;
-        Height = 260;
+        Width = 500;
+        Height = 320;
         ShowInTaskbar = true;
 
         var title = new Label
@@ -45,7 +49,7 @@ internal sealed class SubscriptionRequiredForm : Form
         {
             AutoSize = false,
             Dock = DockStyle.Top,
-            Height = 36,
+            Height = 32,
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 12, 0),
             Text = "Checking license…"
@@ -54,20 +58,33 @@ internal sealed class SubscriptionRequiredForm : Form
         _detail = new Label
         {
             AutoSize = false,
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            Height = 72,
             TextAlign = ContentAlignment.TopLeft,
-            Padding = new Padding(12, 8, 12, 8),
+            Padding = new Padding(12, 8, 12, 0),
             Text =
-                "SafeOpen Store builds require an active monthly subscription or free trial "
-                + "for scanning, opening, and sorting. Billing is through the Microsoft Store."
+                "SafeOpen Store builds require an active monthly or yearly subscription or free trial "
+                + "for scanning, opening, sorting, and convert. Billing is through the Microsoft Store."
+        };
+
+        _savings = new Label
+        {
+            AutoSize = false,
+            Dock = DockStyle.Top,
+            Height = 28,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(12, 0, 12, 0),
+            ForeColor = SystemColors.GrayText,
+            Text = LicensePolicy.YearlySavingsNote
         };
 
         var buttons = new FlowLayoutPanel
         {
             Dock = DockStyle.Bottom,
-            Height = 48,
+            Height = 52,
             FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(8)
+            Padding = new Padding(8),
+            WrapContents = false
         };
 
         var closeButton = new Button
@@ -84,24 +101,33 @@ internal sealed class SubscriptionRequiredForm : Form
         };
         _refreshButton.Click += async (_, _) => await RefreshAsync();
 
-        _subscribeButton = new Button
+        _yearlyButton = new Button
         {
-            Text = "Subscribe",
+            Text = $"Yearly — {LicensePolicy.YearlyFallbackPriceLabel}",
             AutoSize = true
         };
-        _subscribeButton.Click += async (_, _) => await SubscribeAsync();
+        _yearlyButton.Click += async (_, _) => await SubscribeAsync(yearly: true);
+
+        _monthlyButton = new Button
+        {
+            Text = $"Monthly — {LicensePolicy.MonthlyFallbackPriceLabel}",
+            AutoSize = true
+        };
+        _monthlyButton.Click += async (_, _) => await SubscribeAsync(yearly: false);
 
         buttons.Controls.Add(closeButton);
         buttons.Controls.Add(_refreshButton);
-        buttons.Controls.Add(_subscribeButton);
+        buttons.Controls.Add(_yearlyButton);
+        buttons.Controls.Add(_monthlyButton);
 
         Controls.Add(_detail);
+        Controls.Add(_savings);
         Controls.Add(_status);
         Controls.Add(title);
         Controls.Add(buttons);
 
         CancelButton = closeButton;
-        AcceptButton = _subscribeButton;
+        AcceptButton = _yearlyButton;
         Shown += async (_, _) => await RefreshAsync();
     }
 
@@ -112,29 +138,33 @@ internal sealed class SubscriptionRequiredForm : Form
 
     private async Task RefreshAsync()
     {
-        _refreshButton.Enabled = false;
-        _subscribeButton.Enabled = false;
+        SetBusy(true);
         _status.Text = "Refreshing…";
         try
         {
+            _offers = await _license.GetPlanOffersAsync().ConfigureAwait(true);
+            ApplyOffers(_offers);
             var evaluation = await _license.EvaluateAsync().ConfigureAwait(true);
             ApplyEvaluation(evaluation);
         }
         finally
         {
-            _refreshButton.Enabled = true;
-            _subscribeButton.Enabled = true;
+            SetBusy(false);
         }
     }
 
-    private async Task SubscribeAsync()
+    private async Task SubscribeAsync(bool yearly)
     {
-        _subscribeButton.Enabled = false;
-        _refreshButton.Enabled = false;
-        _status.Text = "Opening Microsoft Store purchase…";
+        var offer = _offers.FirstOrDefault(o => o.IsYearly == yearly)
+                    ?? (yearly
+                        ? SubscriptionPlanCatalog.FallbackOffers().First(o => o.IsYearly)
+                        : SubscriptionPlanCatalog.FallbackOffers().First(o => !o.IsYearly));
+
+        SetBusy(true);
+        _status.Text = $"Opening Microsoft Store purchase ({offer.DisplayName})…";
         try
         {
-            var result = await _license.RequestPurchaseAsync(Handle).ConfigureAwait(true);
+            var result = await _license.RequestPurchaseAsync(Handle, offer.StoreId).ConfigureAwait(true);
             _detail.Text = result.Message;
             if (result.Succeeded || result.AlreadyOwned)
             {
@@ -152,8 +182,24 @@ internal sealed class SubscriptionRequiredForm : Form
         }
         finally
         {
-            _subscribeButton.Enabled = true;
-            _refreshButton.Enabled = true;
+            SetBusy(false);
+        }
+    }
+
+    private void ApplyOffers(IReadOnlyList<SubscriptionPlanOffer> offers)
+    {
+        var monthly = offers.FirstOrDefault(o => !o.IsYearly);
+        var yearly = offers.FirstOrDefault(o => o.IsYearly);
+
+        if (monthly is not null)
+        {
+            _monthlyButton.Text = $"Monthly — {monthly.PriceLabel}";
+        }
+
+        if (yearly is not null)
+        {
+            _yearlyButton.Text = $"Yearly — {yearly.PriceLabel}";
+            _savings.Text = yearly.SavingsNote ?? LicensePolicy.YearlySavingsNote;
         }
     }
 
@@ -164,9 +210,10 @@ internal sealed class SubscriptionRequiredForm : Form
         _detail.Text = evaluation.Summary
                        + Environment.NewLine
                        + Environment.NewLine
-                       + "Price: nearest Store tier to $2.50/month is typically $2.49 USD "
-                       + "(confirm in Partner Center). Free trial length is set on the add-on "
-                       + "(Partner Center supports 1 week or 1 month, not 14 days).";
+                       + "Choose Monthly or Yearly. Prices load from the Microsoft Store when available; "
+                       + $"otherwise {LicensePolicy.MonthlyFallbackPriceLabel} and "
+                       + $"{LicensePolicy.YearlyFallbackPriceLabel}. "
+                       + "Free trial length is set on each add-on in Partner Center.";
 
         if (evaluation.AllowsFeatures)
         {
@@ -174,6 +221,13 @@ internal sealed class SubscriptionRequiredForm : Form
             DialogResult = DialogResult.OK;
             Close();
         }
+    }
+
+    private void SetBusy(bool busy)
+    {
+        _refreshButton.Enabled = !busy;
+        _monthlyButton.Enabled = !busy;
+        _yearlyButton.Enabled = !busy;
     }
 
     /// <summary>

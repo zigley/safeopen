@@ -44,14 +44,6 @@ public sealed class SlidingWindowRateLimiterTests
     }
 
     [Fact]
-    public void ForVirusTotalFreeTier_is_4_per_minute()
-    {
-        var limiter = SlidingWindowRateLimiter.ForVirusTotalFreeTier();
-        Assert.Equal(4, limiter.MaxPerWindow);
-        Assert.Equal(TimeSpan.FromMinutes(1), limiter.Window);
-    }
-
-    [Fact]
     public void Constructor_validates_args()
     {
         Assert.Throws<ArgumentOutOfRangeException>(

@@ -1,7 +1,7 @@
 namespace SafeOpen.Core.Abstractions;
 
 /// <summary>
-/// Computes content hashes for VirusTotal lookups.
+/// Computes content hashes for scan display and conversion TOCTOU checks.
 /// </summary>
 public interface IFileHasher
 {

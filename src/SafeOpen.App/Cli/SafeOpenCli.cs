@@ -18,17 +18,15 @@ using SafeOpen.Core.Paths;
 using SafeOpen.Core.Routing;
 using SafeOpen.Core.Rules;
 using SafeOpen.Core.Scanning;
-using SafeOpen.Core.Security;
 using SafeOpen.Core.Sorting;
 using SafeOpen.Core.Versioning;
-using SafeOpen.Core.VirusTotal;
 
 namespace SafeOpen.App.Cli;
 
 /// <summary>
 /// CLI: SafeOpen.exe [--dry-run] [--scan] [--no-sort] &lt;file&gt;
 ///      | --convert &lt;file&gt; --to &lt;ext&gt; [--out &lt;dir&gt;] [--keep-metadata]
-///      | --set-vt-key | --install | --uninstall | --undo [--list]
+///      | --install | --uninstall | --undo [--list]
 ///      | --autostart on|off | --license-status | --version | --watch (handled in Program)
 /// </summary>
 internal static class SafeOpenCli
@@ -89,11 +87,6 @@ internal static class SafeOpenCli
             return await RunUndoAsync(options.UndoList, cancellationToken).ConfigureAwait(false);
         }
 
-        if (options.SetVtKey)
-        {
-            return await SetVirusTotalKeyAsync(cancellationToken).ConfigureAwait(false);
-        }
-
         if (!File.Exists(options.FilePath))
         {
             Console.Error.WriteLine($"File not found: {options.FilePath}");
@@ -111,7 +104,6 @@ internal static class SafeOpenCli
         IRulesStore rulesStore = new JsonRulesStore();
         IFileRouter router = new FileRouter();
         IAppLauncher launcher = new ProcessAppLauncher();
-        IApiKeyStore keyStore = new DpapiApiKeyStore();
         IFileSorter sorter = new FileSorter();
         IMoveLog moveLog = new JsonLinesMoveLog();
 
@@ -141,7 +133,7 @@ internal static class SafeOpenCli
 
         if (shouldScan)
         {
-            scan = await RunScanAsync(filePath, signature.IsHighRiskMismatch, keyStore, cancellationToken)
+            scan = await RunScanAsync(filePath, signature.IsHighRiskMismatch, cancellationToken)
                 .ConfigureAwait(false);
             PrintScan(scan);
         }
@@ -159,7 +151,7 @@ internal static class SafeOpenCli
         }
 
         // Live open path: scan first, then decide.
-        scan ??= await RunScanAsync(filePath, signature.IsHighRiskMismatch, keyStore, cancellationToken)
+        scan ??= await RunScanAsync(filePath, signature.IsHighRiskMismatch, cancellationToken)
             .ConfigureAwait(false);
 
         return await OpenAfterScanAsync(
@@ -346,13 +338,11 @@ internal static class SafeOpenCli
     private static async Task<ScanResult> RunScanAsync(
         string filePath,
         bool isHighRiskMismatch,
-        IApiKeyStore keyStore,
         CancellationToken cancellationToken)
     {
         IFileHasher hasher = new Sha256FileHasher();
         IDefenderScanner defender = new DefenderScanner();
-        using var vt = VirusTotalClient.Create(keyStore.GetVirusTotalApiKeyAsync);
-        var scanner = new FileScanner(hasher, defender, vt);
+        var scanner = new FileScanner(hasher, defender);
         return await scanner.ScanAsync(filePath, isHighRiskMismatch, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -500,26 +490,6 @@ internal static class SafeOpenCli
         }
     }
 
-    private static async Task<int> SetVirusTotalKeyAsync(CancellationToken cancellationToken)
-    {
-        Console.WriteLine("Enter VirusTotal API key (input hidden). Leave empty to cancel.");
-        Console.Write("API key: ");
-        var key = ReadHiddenLine();
-        Console.WriteLine();
-
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            Console.WriteLine("Canceled; existing key unchanged.");
-            return 1;
-        }
-
-        IApiKeyStore store = new DpapiApiKeyStore();
-        await store.SetVirusTotalApiKeyAsync(key.Trim(), cancellationToken).ConfigureAwait(false);
-        Console.WriteLine($"VirusTotal API key saved to: {((DpapiApiKeyStore)store).KeyPath}");
-        Console.WriteLine("The key is protected with Windows DPAPI (CurrentUser).");
-        return 0;
-    }
-
     private static async Task<int> PrintLicenseStatusAsync(CancellationToken cancellationToken)
     {
         var license = LicenseServices.Current;
@@ -561,38 +531,6 @@ internal static class SafeOpenCli
             "Subscription required. Run SafeOpen.exe --license-status or use Subscribe in the UI.");
         return SafeOpenFileProcessor.LicenseDeniedExitCode;
     }
-    /// <summary>
-    /// Reads a line without echoing characters. Never logs the value.
-    /// </summary>
-    internal static string ReadHiddenLine()
-    {
-        var buffer = new System.Text.StringBuilder();
-        while (true)
-        {
-            var key = Console.ReadKey(intercept: true);
-            if (key.Key == ConsoleKey.Enter)
-            {
-                break;
-            }
-
-            if (key.Key == ConsoleKey.Backspace)
-            {
-                if (buffer.Length > 0)
-                {
-                    buffer.Length--;
-                }
-
-                continue;
-            }
-
-            if (!char.IsControl(key.KeyChar))
-            {
-                buffer.Append(key.KeyChar);
-            }
-        }
-
-        return buffer.ToString();
-    }
 
     internal static bool TryParseArgs(
         string[] args,
@@ -631,12 +569,6 @@ internal static class SafeOpenCli
             if (string.Equals(arg, "--no-sort", StringComparison.OrdinalIgnoreCase))
             {
                 options.NoSort = true;
-                continue;
-            }
-
-            if (string.Equals(arg, "--set-vt-key", StringComparison.OrdinalIgnoreCase))
-            {
-                options.SetVtKey = true;
                 continue;
             }
 
@@ -775,7 +707,6 @@ internal static class SafeOpenCli
 
         var exclusiveFlags = new[]
         {
-            options.SetVtKey,
             options.Install,
             options.Uninstall,
             options.Undo,
@@ -788,7 +719,7 @@ internal static class SafeOpenCli
         if (exclusiveFlags > 1)
         {
             error =
-                "--convert, --install, --uninstall, --undo, --autostart, --version, --license-status, and --set-vt-key cannot be combined.";
+                "--convert, --install, --uninstall, --undo, --autostart, --version, and --license-status cannot be combined.";
             return false;
         }
 
@@ -820,7 +751,7 @@ internal static class SafeOpenCli
             return true;
         }
 
-        if (options.Install || options.Uninstall || options.SetVtKey || options.Autostart is not null)
+        if (options.Install || options.Uninstall || options.Autostart is not null)
         {
             if (positional.Count > 0 || options.DryRun || options.ForceScan || options.NoSort || options.UndoList)
             {
@@ -897,7 +828,6 @@ internal static class SafeOpenCli
     {
         Console.WriteLine($"SHA-256:   {scan.Sha256}");
         Console.WriteLine($"Defender:  {scan.DefenderStatus}");
-        Console.WriteLine($"VirusTotal:{DescribeVirusTotal(scan)}");
         Console.WriteLine($"Verdict:   {scan.Verdict}");
         if (scan.Reasons.Count > 0)
         {
@@ -906,25 +836,6 @@ internal static class SafeOpenCli
                 Console.WriteLine($"  - {reason}");
             }
         }
-    }
-
-    private static string DescribeVirusTotal(ScanResult scan)
-    {
-        var detail = scan.VirusTotalStatus switch
-        {
-            VirusTotalLookupStatus.Clean => "clean",
-            VirusTotalLookupStatus.Suspicious => $"suspicious={scan.VirusTotalSuspicious}",
-            VirusTotalLookupStatus.Malicious => $"malicious={scan.VirusTotalMalicious}",
-            VirusTotalLookupStatus.NotFound => "unknown (hash not found)",
-            VirusTotalLookupStatus.MissingApiKey => "skipped (no API key)",
-            VirusTotalLookupStatus.RateLimited => "rate limited",
-            VirusTotalLookupStatus.Unauthorized => "unauthorized API key",
-            VirusTotalLookupStatus.Failed => "failed",
-            VirusTotalLookupStatus.NotRun => "not run",
-            _ => scan.VirusTotalStatus.ToString()
-        };
-
-        return $" {detail}";
     }
 
     private static string DescribeOpener(RouteDecision route) =>
@@ -940,7 +851,7 @@ internal static class SafeOpenCli
     {
         Console.WriteLine(
             """
-            SafeOpen — detect, scan, sort, and open a file safely.
+            SafeOpen — detect, scan with Microsoft Defender, sort, and open a file carefully.
 
             Usage:
               SafeOpen.exe
@@ -948,7 +859,6 @@ internal static class SafeOpenCli
               SafeOpen.exe --dry-run <file>
               SafeOpen.exe --dry-run --scan <file>
               SafeOpen.exe --no-sort <file>
-              SafeOpen.exe --set-vt-key
               SafeOpen.exe --install
               SafeOpen.exe --uninstall
               SafeOpen.exe --undo
@@ -962,7 +872,7 @@ internal static class SafeOpenCli
             Options:
               --dry-run, -n   Print detection/routing/sort plan without opening.
                               Skips scanning unless --scan is also given.
-              --scan          With --dry-run, run Defender + VirusTotal and print the verdict.
+              --scan          With --dry-run, run Microsoft Defender and print the verdict.
               --no-sort       Open in place; do not move into the rule sort folder.
               --convert       Convert after scanning (paid in packaged builds). Repeat for multi-image→PDF.
               --to            Target extension (jpg, png, webp, pdf, stl, obj, 3mf, …).
@@ -980,13 +890,13 @@ internal static class SafeOpenCli
                               Unpackaged: HKCU Run\SafeOpen. Packaged: windows.startupTask. Off by default.
               --license-status
                               Print Store subscription / trial / offline-grace state and exit.
-              --set-vt-key    Prompt for a VirusTotal API key (hidden input) and store it with DPAPI.
               --version, -V   Print the SafeOpen version and exit.
               --help, -h      Show this help.
 
-            Packaged Store builds require an active subscription or trial for scan/open/sort/convert.
-            Unpackaged zip builds are ungated (dev). Override with SAFEOPEN_FAKE_LICENSE=active|trial|expired|offline.
+            Packaged Store builds require an active monthly or yearly subscription or trial for scan/open/sort/convert.
+            Unpackaged zip builds are ungated (dev). Override with SAFEOPEN_FAKE_LICENSE=active|yearly|trial|expired|offline.
             Word→PDF needs Microsoft Word or LibreOffice (not bundled).
+            A Defender Clean verdict means Defender did not report a threat — it does not guarantee a file is harmless.
             """);
     }
 
@@ -995,7 +905,6 @@ internal static class SafeOpenCli
         public bool DryRun { get; set; }
         public bool ForceScan { get; set; }
         public bool NoSort { get; set; }
-        public bool SetVtKey { get; set; }
         public bool Install { get; set; }
         public bool Uninstall { get; set; }
         public bool Undo { get; set; }

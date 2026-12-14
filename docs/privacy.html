@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SafeOpen Privacy Policy</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --text: #1a1a1a;
+      --muted: #444;
+      --bg: #f7f7f5;
+      --card: #ffffff;
+      --border: #d9d9d4;
+      --accent: #0b5fff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.55;
+      color: var(--text);
+      background:
+        radial-gradient(1200px 500px at 10% -10%, #e8eefc 0%, transparent 55%),
+        radial-gradient(900px 400px at 100% 0%, #f0f4ea 0%, transparent 50%),
+        var(--bg);
+    }
+    main {
+      max-width: 42rem;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 3rem;
+    }
+    h1 {
+      font-size: clamp(1.6rem, 4vw, 2rem);
+      margin: 0 0 0.35rem;
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 1.5rem;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+      margin: 0 0 1rem;
+    }
+    h2 {
+      font-size: 1.05rem;
+      margin: 0 0 0.5rem;
+    }
+    p, li { color: var(--muted); }
+    p { margin: 0 0 0.75rem; }
+    p:last-child, ul:last-child { margin-bottom: 0; }
+    ul { margin: 0; padding-left: 1.2rem; }
+    a { color: var(--accent); }
+    footer {
+      margin-top: 1.5rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SafeOpen Privacy Policy</h1>
+    <p class="meta">Effective date: December 14, 2026 · Applies to the SafeOpen Windows app (Microsoft Store and GitHub releases).</p>
+
+    <section>
+      <h2>Summary</h2>
+      <p>
+        SafeOpen processes files on your device. It does not upload your files to SafeOpen servers,
+        and the app does not include analytics or advertising SDKs. Payments for Store builds are
+        handled by the Microsoft Store.
+      </p>
+    </section>
+
+    <section>
+      <h2>What SafeOpen does with files</h2>
+      <ul>
+        <li>Detection, sorting, convert, and open actions run locally on your PC.</li>
+        <li>Scanning uses <strong>Microsoft Defender</strong> on your device (via the Windows Defender command-line scanner when available).</li>
+        <li>SafeOpen does <strong>not</strong> upload file contents to SafeOpen or to third-party malware lookup services.</li>
+        <li>A Defender “clean” or “clear” result means Defender did not report a threat for that scan — it is <strong>not</strong> a guarantee that a file is harmless.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Data SafeOpen stores on your device</h2>
+      <p>
+        Runtime data may be written under your Windows user profile (for example
+        <code>%AppData%\SafeOpen</code>), such as sorting rules, an undo move log, and a short-lived
+        license status cache for offline grace. That data stays on your device and is cleaned up with
+        the app’s packaged AppData when you uninstall a Store build (unpackaged installs leave the
+        folder for you to delete).
+      </p>
+    </section>
+
+    <section>
+      <h2>Payments and licensing</h2>
+      <p>
+        Microsoft Store builds use Store subscription add-ons. Purchase, billing, renewals, and
+        refunds are processed by Microsoft through your Microsoft account. SafeOpen does not receive
+        or store your payment card details.
+      </p>
+    </section>
+
+    <section>
+      <h2>Personal data and analytics</h2>
+      <p>
+        SafeOpen does not collect personal information for marketing, does not require an account with
+        the SafeOpen publisher, and does not ship first-party analytics, crash reporters, or ad trackers
+        in the application code reviewed for this policy.
+      </p>
+      <p>
+        Windows, Microsoft Defender, and the Microsoft Store may process data under Microsoft’s own
+        privacy terms when those platform features run.
+      </p>
+    </section>
+
+    <section>
+      <h2>Contact</h2>
+      <p>
+        Questions about this policy: open an issue at
+        <a href="https://github.com/zigley/safeopen/issues">https://github.com/zigley/safeopen/issues</a>.
+      </p>
+    </section>
+
+    <footer>
+      SafeOpen is open source under the MIT License. This page is the privacy policy URL intended for
+      Microsoft Store submission.
+    </footer>
+  </main>
+</body>
+</html>

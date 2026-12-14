@@ -79,6 +79,39 @@ public sealed class LicenseServiceTests
     }
 
     [Fact]
+    public async Task GetPlanOffers_uses_injected_catalog_and_purchase_passes_store_id()
+    {
+        var clock = new FakeClock();
+        var cache = new MemoryLicenseCache();
+        var source = new ScriptedEntitlementSource
+        {
+            Next = LicenseEntitlement.None(clock.UtcNow)
+        };
+
+        string? purchasedId = null;
+        var offers = SubscriptionPlanCatalog.FallbackOffers("monthly-id", "yearly-id");
+        var service = new LicenseService(
+            licensingRequired: true,
+            source,
+            cache,
+            clock,
+            planOffers: _ => Task.FromResult(offers),
+            purchase: (_, storeId, _) =>
+            {
+                purchasedId = storeId;
+                return Task.FromResult(new LicensePurchaseResult(true, false, false, "ok"));
+            });
+
+        var loaded = await service.GetPlanOffersAsync();
+        Assert.Equal(2, loaded.Count);
+        Assert.Contains(loaded, o => o.StoreId == "yearly-id" && o.IsYearly);
+
+        var purchase = await service.RequestPurchaseAsync(new IntPtr(1), "yearly-id");
+        Assert.True(purchase.Succeeded);
+        Assert.Equal("yearly-id", purchasedId);
+    }
+
+    [Fact]
     public async Task JsonLicenseCache_round_trips()
     {
         var path = Path.Combine(Path.GetTempPath(), "SafeOpenTests", Guid.NewGuid().ToString("N"), "license-cache.json");

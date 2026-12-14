@@ -20,7 +20,7 @@ public static class LicensePolicy
 
     /// <summary>
     /// Environment variable that forces a fake entitlement source for testing.
-    /// Values: <c>active</c>, <c>trial</c>, <c>expired</c>, <c>offline</c> (query failure).
+    /// Values: <c>active</c>, <c>yearly</c>, <c>trial</c>, <c>expired</c>, <c>offline</c> (query failure).
     /// </summary>
     public const string FakeLicenseEnvironmentVariable = "SAFEOPEN_FAKE_LICENSE";
 
@@ -28,10 +28,35 @@ public static class LicensePolicy
     /// Placeholder product ID for the monthly subscription add-on (Partner Center).
     /// Replace after creating the add-on; see packaging/StoreIdentity.placeholders.md.
     /// </summary>
-    public const string SubscriptionProductIdPlaceholder = "PLACEHOLDER_SAFEOPEN_SUB_MONTHLY";
+    public const string MonthlySubscriptionProductIdPlaceholder = "PLACEHOLDER_SAFEOPEN_SUB_MONTHLY";
+
+    /// <summary>
+    /// Placeholder product ID for the yearly subscription add-on (Partner Center).
+    /// </summary>
+    public const string YearlySubscriptionProductIdPlaceholder = "PLACEHOLDER_SAFEOPEN_SUB_YEARLY";
+
+    /// <summary>
+    /// Fallback price label when Store catalog prices are unavailable.
+    /// </summary>
+    public const string MonthlyFallbackPriceLabel = "$2.49 / month";
+
+    /// <summary>
+    /// Fallback price label when Store catalog prices are unavailable.
+    /// </summary>
+    public const string YearlyFallbackPriceLabel = "$14.99 / year";
+
+    /// <summary>
+    /// Shown under the yearly plan (~50% vs 12 × $2.49).
+    /// </summary>
+    public const string YearlySavingsNote = "Saves about 50% vs paying monthly";
 
     /// <summary>
     /// Cache file name under %AppData%\SafeOpen.
     /// </summary>
     public const string CacheFileName = "license-cache.json";
+
+    /// <summary>True when <paramref name="storeId"/> is still a Partner Center placeholder.</summary>
+    public static bool IsPlaceholderStoreId(string? storeId) =>
+        !string.IsNullOrWhiteSpace(storeId)
+        && storeId.StartsWith("PLACEHOLDER_", StringComparison.Ordinal);
 }
