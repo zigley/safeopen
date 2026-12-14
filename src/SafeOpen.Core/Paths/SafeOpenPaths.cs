@@ -16,16 +16,25 @@ public static class SafeOpenPaths
     public const string LegacyVirusTotalApiKeyFileName = "vt.key";
 
     /// <summary>
-    /// Cached Store subscription status for offline grace (see <c>LicensePolicy.OfflineGracePeriod</c>).
+    /// Persisted donate-prompt cadence settings (dont-show-again, action counts).
     /// </summary>
-    public const string LicenseCacheFileName = "license-cache.json";
+    public const string DonateSettingsFileName = "donate-settings.json";
+
+    /// <summary>
+    /// Cached remote sponsor/spot.json payload for offline fallback.
+    /// </summary>
+    public const string SponsorConfigCacheFileName = "sponsor-spot-cache.json";
+
+    /// <summary>
+    /// Cached sponsor spot image bytes for offline display.
+    /// </summary>
+    public const string SponsorImageCacheFileName = "sponsor-spot-image.bin";
 
     /// <summary>
     /// Relative HKCU path for the per-user "Safe Open" shell verb (no admin required).
     /// Full path: HKCU\Software\Classes\*\shell\SafeOpen
     /// </summary>
     public const string ContextMenuShellKey = @"Software\Classes\*\shell\SafeOpen";
-
     public const string ContextMenuCommandKey = @"Software\Classes\*\shell\SafeOpen\command";
 
     public const string ContextMenuVerbLabel = "Safe Open";

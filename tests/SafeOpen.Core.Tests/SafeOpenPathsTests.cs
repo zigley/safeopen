@@ -11,6 +11,9 @@ public sealed class SafeOpenPathsTests
         Assert.Equal("rules.json", SafeOpenPaths.RulesFileName);
         Assert.Equal("moves.log", SafeOpenPaths.MoveLogFileName);
         Assert.Equal("vt.key", SafeOpenPaths.LegacyVirusTotalApiKeyFileName);
+        Assert.Equal("donate-settings.json", SafeOpenPaths.DonateSettingsFileName);
+        Assert.Equal("sponsor-spot-cache.json", SafeOpenPaths.SponsorConfigCacheFileName);
+        Assert.Equal("sponsor-spot-image.bin", SafeOpenPaths.SponsorImageCacheFileName);
         Assert.Equal(@"Software\Classes\*\shell\SafeOpen", SafeOpenPaths.ContextMenuShellKey);
         Assert.Equal("Safe Open", SafeOpenPaths.ContextMenuVerbLabel);
         Assert.Equal("SafeOpenWatcher", SafeOpenPaths.StartupTaskId);

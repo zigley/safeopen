@@ -1,0 +1,17 @@
+{
+  "donateUrl": "https://www.paypal.com/donate/?hosted_button_id=REPLACE_ME",
+  "spots": [
+    {
+      "text": "EXAMPLE affiliate spot — replace with your offer",
+      "imageUrl": null,
+      "linkUrl": "https://example.com/safeopen-affiliate-example",
+      "label": "Affiliate link"
+    },
+    {
+      "text": "EXAMPLE sponsored message — replace or remove",
+      "imageUrl": null,
+      "linkUrl": "https://example.com/safeopen-sponsor-example",
+      "label": "Sponsored"
+    }
+  ]
+}
