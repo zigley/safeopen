@@ -68,7 +68,8 @@ internal sealed class SponsorConfigClient : IDisposable
             // Fall through to cache.
         }
 
-        var cached = TryReadCache();
+        // Only scrub retired demo spots from local cache (not live remote payloads).
+        var cached = SanitizeCachedConfig(TryReadCache());
         _lastConfig = cached;
         return cached;
     }
@@ -251,6 +252,35 @@ internal sealed class SponsorConfigClient : IDisposable
             return null;
         }
     }
+
+    /// <summary>
+    /// Drops retired demo spots that linked to example.com (the old EXAMPLE placeholders).
+    /// Applied only to local cache fallbacks, never to a successful remote fetch.
+    /// </summary>
+    internal static SponsorRemoteConfig? SanitizeCachedConfig(SponsorRemoteConfig? config)
+    {
+        if (config is null)
+        {
+            return null;
+        }
+
+        var kept = config.Spots.Where(spot => !IsRetiredDemoSpot(spot)).ToList();
+        if (kept.Count == config.Spots.Count)
+        {
+            return config;
+        }
+
+        return new SponsorRemoteConfig
+        {
+            DonateUrl = config.DonateUrl,
+            Spots = kept
+        };
+    }
+
+    private static bool IsRetiredDemoSpot(SponsorSpot spot) =>
+        Uri.TryCreate(spot.LinkUrl, UriKind.Absolute, out var uri)
+        && (uri.Host.Equals("example.com", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.Equals("www.example.com", StringComparison.OrdinalIgnoreCase));
 
     private void TryWriteImageCache(byte[] bytes, string imageUrl)
     {
