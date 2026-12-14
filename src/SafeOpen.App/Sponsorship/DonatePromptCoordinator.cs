@@ -11,6 +11,7 @@ internal sealed class DonatePromptCoordinator
     private readonly JsonDonateSettingsStore _store;
     private readonly object _gate = new();
     private DonatePromptSettings _settings;
+    private bool _promptPendingOrOpen;
 
     public DonatePromptCoordinator(JsonDonateSettingsStore? store = null)
     {
@@ -31,12 +32,14 @@ internal sealed class DonatePromptCoordinator
             lock (_gate)
             {
                 DonatePromptPolicy.RecordSuccessfulAction(_settings);
-                shouldShow = DonatePromptPolicy.ShouldShowPrompt(_settings, isScanning);
+                shouldShow = !_promptPendingOrOpen
+                    && DonatePromptPolicy.ShouldShowPrompt(_settings, isScanning);
                 if (shouldShow)
                 {
-                    // Claim the cadence slot before ShowDialog pumps the UI queue, so later
-                    // files finishing in the same batch cannot queue another prompt.
+                    // Claim cadence and an in-flight slot before any BeginInvoke/ShowDialog so
+                    // later successes (including while the modal is open) cannot queue another.
                     DonatePromptPolicy.MarkPromptShown(_settings);
+                    _promptPendingOrOpen = true;
                 }
 
                 _store.Save(_settings);
@@ -55,20 +58,25 @@ internal sealed class DonatePromptCoordinator
                     using var dialog = new DonatePromptDialog(donateUrl);
                     dialog.ShowDialog(owner);
 
-                    if (!dialog.DontShowAgainChecked)
+                    if (dialog.DontShowAgainChecked)
                     {
-                        return;
-                    }
-
-                    lock (_gate)
-                    {
-                        _settings.DontShowAgain = true;
-                        _store.Save(_settings);
+                        lock (_gate)
+                        {
+                            _settings.DontShowAgain = true;
+                            _store.Save(_settings);
+                        }
                     }
                 }
                 catch
                 {
                     // Never break the open/convert path for prompt UI failures.
+                }
+                finally
+                {
+                    lock (_gate)
+                    {
+                        _promptPendingOrOpen = false;
+                    }
                 }
             }
 
@@ -76,6 +84,11 @@ internal sealed class DonatePromptCoordinator
             {
                 if (control.IsDisposed)
                 {
+                    lock (_gate)
+                    {
+                        _promptPendingOrOpen = false;
+                    }
+
                     return;
                 }
 
