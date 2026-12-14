@@ -30,8 +30,7 @@ internal sealed class SubscriptionRequiredForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        Width = 500;
-        Height = 320;
+        ClientSize = new Size(540, 340);
         ShowInTaskbar = true;
 
         var title = new Label
@@ -55,35 +54,38 @@ internal sealed class SubscriptionRequiredForm : Form
             Text = "Checking license…"
         };
 
-        _detail = new Label
+        var footer = new Panel
         {
-            AutoSize = false,
-            Dock = DockStyle.Top,
-            Height = 72,
-            TextAlign = ContentAlignment.TopLeft,
-            Padding = new Padding(12, 8, 12, 0),
-            Text =
-                "SafeOpen Store builds require an active monthly or yearly subscription or free trial "
-                + "for scanning, opening, sorting, and convert. Billing is through the Microsoft Store."
+            Dock = DockStyle.Bottom,
+            Height = 108,
+            Padding = new Padding(8, 4, 8, 8)
         };
 
         _savings = new Label
         {
             AutoSize = false,
             Dock = DockStyle.Top,
-            Height = 28,
+            Height = 24,
             TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(12, 0, 12, 0),
+            Padding = new Padding(4, 0, 4, 0),
             ForeColor = SystemColors.GrayText,
             Text = LicensePolicy.YearlySavingsNote
         };
 
-        var buttons = new FlowLayoutPanel
+        var planButtons = new FlowLayoutPanel
         {
-            Dock = DockStyle.Bottom,
-            Height = 52,
+            Dock = DockStyle.Top,
+            Height = 40,
+            FlowDirection = FlowDirection.LeftToRight,
+            Padding = new Padding(0),
+            WrapContents = false
+        };
+
+        var actionButtons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(8),
+            Padding = new Padding(0, 4, 0, 0),
             WrapContents = false
         };
 
@@ -115,16 +117,31 @@ internal sealed class SubscriptionRequiredForm : Form
         };
         _monthlyButton.Click += async (_, _) => await SubscribeAsync(yearly: false);
 
-        buttons.Controls.Add(closeButton);
-        buttons.Controls.Add(_refreshButton);
-        buttons.Controls.Add(_yearlyButton);
-        buttons.Controls.Add(_monthlyButton);
+        planButtons.Controls.Add(_monthlyButton);
+        planButtons.Controls.Add(_yearlyButton);
+        actionButtons.Controls.Add(closeButton);
+        actionButtons.Controls.Add(_refreshButton);
 
+        footer.Controls.Add(actionButtons);
+        footer.Controls.Add(planButtons);
+        footer.Controls.Add(_savings);
+
+        _detail = new Label
+        {
+            AutoSize = false,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.TopLeft,
+            Padding = new Padding(12, 8, 12, 8),
+            Text =
+                "SafeOpen Store builds require an active monthly or yearly subscription or free trial "
+                + "for scanning, opening, sorting, and convert. Billing is through the Microsoft Store."
+        };
+
+        // Add fill content before top-docked controls so docking order is correct.
         Controls.Add(_detail);
-        Controls.Add(_savings);
+        Controls.Add(footer);
         Controls.Add(_status);
         Controls.Add(title);
-        Controls.Add(buttons);
 
         CancelButton = closeButton;
         AcceptButton = _yearlyButton;
