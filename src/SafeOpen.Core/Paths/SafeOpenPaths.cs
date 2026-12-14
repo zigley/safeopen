@@ -31,6 +31,11 @@ public static class SafeOpenPaths
     public const string SponsorImageCacheFileName = "sponsor-spot-image.bin";
 
     /// <summary>
+    /// Sidecar file storing the https image URL that <see cref="SponsorImageCacheFileName"/> belongs to.
+    /// </summary>
+    public const string SponsorImageCacheUrlFileName = "sponsor-spot-image.url";
+
+    /// <summary>
     /// Relative HKCU path for the per-user "Safe Open" shell verb (no admin required).
     /// Full path: HKCU\Software\Classes\*\shell\SafeOpen
     /// </summary>

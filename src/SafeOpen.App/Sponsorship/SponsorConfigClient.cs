@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using SafeOpen.Core.Paths;
 using SafeOpen.Core.Sponsorship;
 
@@ -9,9 +10,17 @@ namespace SafeOpen.App.Sponsorship;
 /// </summary>
 internal sealed class SponsorConfigClient : IDisposable
 {
+    private static readonly JsonSerializerOptions CacheJsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
+
     private readonly HttpClient _http;
     private readonly string _cacheJsonPath;
     private readonly string _cacheImagePath;
+    private readonly string _cacheImageUrlPath;
     private readonly bool _ownsHttp;
     private SponsorRemoteConfig? _lastConfig;
 
@@ -26,6 +35,7 @@ internal sealed class SponsorConfigClient : IDisposable
         Directory.CreateDirectory(root);
         _cacheJsonPath = Path.Combine(root, SafeOpenPaths.SponsorConfigCacheFileName);
         _cacheImagePath = Path.Combine(root, SafeOpenPaths.SponsorImageCacheFileName);
+        _cacheImageUrlPath = Path.Combine(root, SafeOpenPaths.SponsorImageCacheUrlFileName);
 
         if (httpClient is null)
         {
@@ -83,8 +93,10 @@ internal sealed class SponsorConfigClient : IDisposable
 
         if (!HttpsUrlValidator.TryValidateHttpsUrl(spot.ImageUrl, out var uri, out _))
         {
-            return TryReadImageCache();
+            return null;
         }
+
+        var imageUrl = uri!.AbsoluteUri;
 
         try
         {
@@ -98,13 +110,13 @@ internal sealed class SponsorConfigClient : IDisposable
 
             if (!response.IsSuccessStatusCode)
             {
-                return TryReadImageCache();
+                return TryReadImageCacheForUrl(imageUrl);
             }
 
             if (response.Content.Headers.ContentLength is long length
                 && length > SponsorFetchLimits.MaxImageBytes)
             {
-                return TryReadImageCache();
+                return TryReadImageCacheForUrl(imageUrl);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cts.Token)
@@ -113,15 +125,15 @@ internal sealed class SponsorConfigClient : IDisposable
                 .ConfigureAwait(false);
             if (bytes is null || bytes.Length == 0)
             {
-                return TryReadImageCache();
+                return TryReadImageCacheForUrl(imageUrl);
             }
 
-            TryWriteImageCache(bytes);
+            TryWriteImageCache(bytes, imageUrl);
             return bytes;
         }
         catch
         {
-            return TryReadImageCache();
+            return TryReadImageCacheForUrl(imageUrl);
         }
     }
 
@@ -211,9 +223,8 @@ internal sealed class SponsorConfigClient : IDisposable
                 }).ToList()
             };
 
-            var json = System.Text.Json.JsonSerializer.Serialize(
-                dto,
-                new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            // CamelCase so SponsorConfigParser (and the remote schema) can read the cache offline.
+            var json = JsonSerializer.Serialize(dto, CacheJsonOptions);
             File.WriteAllText(_cacheJsonPath, json);
         }
         catch
@@ -241,11 +252,12 @@ internal sealed class SponsorConfigClient : IDisposable
         }
     }
 
-    private void TryWriteImageCache(byte[] bytes)
+    private void TryWriteImageCache(byte[] bytes, string imageUrl)
     {
         try
         {
             File.WriteAllBytes(_cacheImagePath, bytes);
+            File.WriteAllText(_cacheImageUrlPath, imageUrl);
         }
         catch
         {
@@ -253,11 +265,17 @@ internal sealed class SponsorConfigClient : IDisposable
         }
     }
 
-    private byte[]? TryReadImageCache()
+    private byte[]? TryReadImageCacheForUrl(string imageUrl)
     {
         try
         {
-            if (!File.Exists(_cacheImagePath))
+            if (!File.Exists(_cacheImagePath) || !File.Exists(_cacheImageUrlPath))
+            {
+                return null;
+            }
+
+            var cachedUrl = File.ReadAllText(_cacheImageUrlPath).Trim();
+            if (!string.Equals(cachedUrl, imageUrl, StringComparison.Ordinal))
             {
                 return null;
             }
