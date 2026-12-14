@@ -107,9 +107,37 @@ SafeOpen.exe --version
 
 # Print Store subscription / trial / offline-grace state
 SafeOpen.exe --license-status
+
+# Convert (scans first; refuses if flagged). Output next to source unless --out is set.
+SafeOpen.exe --convert C:\Users\You\Downloads\photo.png --to jpg
+SafeOpen.exe --convert a.png --convert b.png --to pdf --out C:\Users\You\Desktop
+SafeOpen.exe --convert report.docx --to pdf
+# Omit --to to pick a format in a dialog (Explorer "Convert with SafeOpen…")
+SafeOpen.exe --convert C:\Users\You\Downloads\model.stl
 ```
 
 `--dry-run` (alias `-n`) prints claimed type, detected type, mismatch/high-risk flags, chosen opener, and the planned sort path. It does **not** move files, does **not** launch an app, and does **not** scan unless `--scan` is also passed.
+
+## Convert
+
+Paid feature in packaged Store builds (same subscription/trial gate as scan/open/sort). Unpackaged zip builds stay ungated.
+
+| From | To |
+|------|----|
+| Images (jpg/png/webp/heic/heif/bmp/gif/tiff/ico) | Other writable image formats, or PDF |
+| PDF | PNG or JPG (one image per page in a folder named after the PDF) |
+| Images (one or more) | Single PDF |
+| STL / OBJ / 3MF | STL / OBJ / 3MF (geometry only; colors/materials dropped with a note) |
+| Word (.docx/.doc/.rtf) | PDF via Microsoft Word COM if installed, else LibreOffice `soffice` headless |
+
+Notes:
+
+- HEIC/HEIF are **read-only** (write is not supported).
+- JPG/WebP quality defaults to **90**. EXIF/GPS/XMP is **stripped by default**; pass `--keep-metadata` to keep it.
+- Sources are scanned first; conversion is refused when the scan flags the file. A TOCTOU-safe temp snapshot is used after hashing.
+- Default limits: 120s timeout, 500 MB input, Magick.NET pixel/dimension caps. Word is opened read-only with macros disabled.
+- Word→PDF needs Microsoft Word or free LibreOffice on the machine (not bundled). Works from the MSIX full-trust process when Word/LibreOffice is available.
+- Third-party licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (Magick.NET Apache-2.0 + ImageMagick + LGPL libheif; PDFtoImage MIT). PDFsharp was not used (AGPL dual-license).
 
 ## Drag-and-drop window
 
@@ -119,6 +147,7 @@ Launching `SafeOpen.exe` with **no arguments** opens the main window.
 - Files are processed **one at a time** off the busy UI path so the window stays responsive; a simple list shows name, detected type, verdict, and where it went.
 - **Folders** are ignored with a status message (no recursion in this milestone).
 - **Undo last move** calls the same undo as `SafeOpen.exe --undo`.
+- **Convert…** picks files and a target format (same scan-then-convert pipeline as CLI / Explorer).
 - **Watch Downloads** starts (or pauses) the Downloads watcher from the window (tray balloon + scan-only; see below).
 
 ## Downloads watcher

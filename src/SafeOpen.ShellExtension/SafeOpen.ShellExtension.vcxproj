@@ -80,10 +80,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="SafeOpenCommand.h" />
+    <ClInclude Include="SafeOpenConvertCommand.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="SafeOpenCommand.cpp" />
+    <ClCompile Include="SafeOpenConvertCommand.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="SafeOpen.ShellExtension.def" />

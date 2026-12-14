@@ -27,6 +27,15 @@ public static class SafeOpenPaths
     public const string ContextMenuVerbLabel = "Safe Open";
 
     /// <summary>
+    /// Relative HKCU path for the per-user "Convert with SafeOpen…" shell verb.
+    /// </summary>
+    public const string ConvertContextMenuShellKey = @"Software\Classes\*\shell\SafeOpenConvert";
+
+    public const string ConvertContextMenuCommandKey = @"Software\Classes\*\shell\SafeOpenConvert\command";
+
+    public const string ConvertContextMenuVerbLabel = "Convert with SafeOpen…";
+
+    /// <summary>
     /// HKCU Run key for optional start-with-Windows (SafeOpen --watch).
     /// Unpackaged installs only; packaged mode uses <see cref="StartupTaskId"/>.
     /// </summary>
@@ -44,6 +53,11 @@ public static class SafeOpenPaths
     /// (must match Package.appxmanifest com:Class / desktop5:Verb).
     /// </summary>
     public const string ExplorerCommandClsid = "7F3E9A2C-4B81-4D6E-9C15-8A0F2E6D1B47";
+
+    /// <summary>
+    /// CLSID for the packaged "Convert with SafeOpen…" Explorer command.
+    /// </summary>
+    public const string ConvertExplorerCommandClsid = "A1B2C3D4-E5F6-7890-ABCD-EF1234567890";
 
     /// <summary>
     /// App execution alias declared in the MSIX manifest (ends with .exe).

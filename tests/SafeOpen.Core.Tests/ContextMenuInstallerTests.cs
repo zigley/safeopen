@@ -26,6 +26,12 @@ public sealed class ContextMenuInstallerTests
             Assert.Equal(
                 $"\"{Path.GetFullPath(exe)}\" \"%1\"",
                 registry.GetStringValue(SafeOpenPaths.ContextMenuCommandKey, null));
+            Assert.Equal(
+                SafeOpenPaths.ConvertContextMenuVerbLabel,
+                registry.GetStringValue(SafeOpenPaths.ConvertContextMenuShellKey, "MUIVerb"));
+            Assert.Equal(
+                $"\"{Path.GetFullPath(exe)}\" --convert \"%1\"",
+                registry.GetStringValue(SafeOpenPaths.ConvertContextMenuCommandKey, null));
             Assert.True(await installer.IsInstalledAsync());
         }
         finally

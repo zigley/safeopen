@@ -9,6 +9,7 @@ using SafeOpen.Core.Abstractions;
 using SafeOpen.Core.Autostart;
 using SafeOpen.Core.ContextMenu;
 using SafeOpen.Core.Detection;
+using SafeOpen.Core.Extensions;
 using SafeOpen.Core.Hashing;
 using SafeOpen.Core.Licensing;
 using SafeOpen.Core.Models;
@@ -26,6 +27,7 @@ namespace SafeOpen.App.Cli;
 
 /// <summary>
 /// CLI: SafeOpen.exe [--dry-run] [--scan] [--no-sort] &lt;file&gt;
+///      | --convert &lt;file&gt; --to &lt;ext&gt; [--out &lt;dir&gt;] [--keep-metadata]
 ///      | --set-vt-key | --install | --uninstall | --undo [--list]
 ///      | --autostart on|off | --license-status | --version | --watch (handled in Program)
 /// </summary>
@@ -59,6 +61,11 @@ internal static class SafeOpenCli
         if (options.ShowLicenseStatus)
         {
             return await PrintLicenseStatusAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (options.Convert is not null)
+        {
+            return await ConvertCli.RunAsync(options.Convert, cancellationToken).ConfigureAwait(false);
         }
 
         if (options.Install)
@@ -190,8 +197,8 @@ internal static class SafeOpenCli
         }
 
         await installer.InstallAsync(exePath, cancellationToken).ConfigureAwait(false);
-        Console.WriteLine($"Installed per-user 'Safe Open' context menu for: {exePath}");
-        Console.WriteLine("On Windows 11 it appears under 'Show more options' (Shift+F10).");
+        Console.WriteLine($"Installed per-user 'Safe Open' and 'Convert with SafeOpen…' menus for: {exePath}");
+        Console.WriteLine("On Windows 11 they appear under 'Show more options' (Shift+F10).");
         return 0;
     }
 
@@ -663,6 +670,55 @@ internal static class SafeOpenCli
                 continue;
             }
 
+            if (string.Equals(arg, "--convert", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= args.Length)
+                {
+                    error = "--convert requires a file path.";
+                    return false;
+                }
+
+                i++;
+                options.Convert ??= new ConvertCli.ConvertOptions();
+                options.Convert.SourcePaths.Add(args[i]);
+                continue;
+            }
+
+            if (string.Equals(arg, "--to", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= args.Length)
+                {
+                    error = "--to requires a target extension (e.g. jpg or .png).";
+                    return false;
+                }
+
+                i++;
+                options.Convert ??= new ConvertCli.ConvertOptions();
+                options.Convert.TargetExtension = ExtensionNormalizer.Normalize(args[i]);
+                continue;
+            }
+
+            if (string.Equals(arg, "--out", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= args.Length)
+                {
+                    error = "--out requires a directory path.";
+                    return false;
+                }
+
+                i++;
+                options.Convert ??= new ConvertCli.ConvertOptions();
+                options.Convert.OutputDirectory = args[i];
+                continue;
+            }
+
+            if (string.Equals(arg, "--keep-metadata", StringComparison.OrdinalIgnoreCase))
+            {
+                options.Convert ??= new ConvertCli.ConvertOptions();
+                options.Convert.KeepMetadata = true;
+                continue;
+            }
+
             if (string.Equals(arg, "--list", StringComparison.OrdinalIgnoreCase))
             {
                 options.UndoList = true;
@@ -725,13 +781,14 @@ internal static class SafeOpenCli
             options.Undo,
             options.ShowVersion,
             options.ShowLicenseStatus,
-            options.Autostart is not null
+            options.Autostart is not null,
+            options.Convert is not null
         }.Count(f => f);
 
         if (exclusiveFlags > 1)
         {
             error =
-                "--install, --uninstall, --undo, --autostart, --version, --license-status, and --set-vt-key cannot be combined.";
+                "--convert, --install, --uninstall, --undo, --autostart, --version, --license-status, and --set-vt-key cannot be combined.";
             return false;
         }
 
@@ -740,6 +797,23 @@ internal static class SafeOpenCli
             if (positional.Count > 0 || options.DryRun || options.ForceScan || options.NoSort || options.UndoList)
             {
                 error = "That status command cannot be combined with a file path or other options.";
+                return false;
+            }
+
+            return true;
+        }
+
+        if (options.Convert is not null)
+        {
+            if (positional.Count > 0 || options.DryRun || options.ForceScan || options.NoSort || options.UndoList)
+            {
+                error = "--convert cannot be combined with open/dry-run options.";
+                return false;
+            }
+
+            if (options.Convert.SourcePaths.Count == 0)
+            {
+                error = "--convert requires at least one file path.";
                 return false;
             }
 
@@ -882,6 +956,7 @@ internal static class SafeOpenCli
               SafeOpen.exe --watch
               SafeOpen.exe --autostart on|off
               SafeOpen.exe --license-status
+              SafeOpen.exe --convert <file> --to <ext> [--out <dir>] [--keep-metadata]
               SafeOpen.exe --version
 
             Options:
@@ -889,7 +964,12 @@ internal static class SafeOpenCli
                               Skips scanning unless --scan is also given.
               --scan          With --dry-run, run Defender + VirusTotal and print the verdict.
               --no-sort       Open in place; do not move into the rule sort folder.
-              --install       Register the per-user "Safe Open" right-click menu (HKCU).
+              --convert       Convert after scanning (paid in packaged builds). Repeat for multi-image→PDF.
+              --to            Target extension (jpg, png, webp, pdf, stl, obj, 3mf, …).
+                              Omit to pick from a dialog (Explorer / interactive).
+              --out           Output directory (default: next to the source file).
+              --keep-metadata Keep EXIF/GPS/XMP on image outputs (stripped by default).
+              --install       Register the per-user "Safe Open" + "Convert with SafeOpen…" menus (HKCU).
                               Packaged: reports the MSIX File Explorer context menu (no registry write).
               --uninstall     Remove SafeOpen's context-menu keys and autostart (unpackaged).
                               Packaged: disables the startup task; context menu stays with the package.
@@ -904,8 +984,9 @@ internal static class SafeOpenCli
               --version, -V   Print the SafeOpen version and exit.
               --help, -h      Show this help.
 
-            Packaged Store builds require an active subscription or trial for scan/open/sort.
+            Packaged Store builds require an active subscription or trial for scan/open/sort/convert.
             Unpackaged zip builds are ungated (dev). Override with SAFEOPEN_FAKE_LICENSE=active|trial|expired|offline.
+            Word→PDF needs Microsoft Word or LibreOffice (not bundled).
             """);
     }
 
@@ -922,6 +1003,7 @@ internal static class SafeOpenCli
         public bool ShowVersion { get; set; }
         public bool ShowLicenseStatus { get; set; }
         public bool? Autostart { get; set; }
+        public ConvertCli.ConvertOptions? Convert { get; set; }
         public string FilePath { get; set; } = string.Empty;
     }
 }

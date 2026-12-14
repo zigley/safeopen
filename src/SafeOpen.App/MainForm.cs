@@ -1,5 +1,9 @@
+using SafeOpen.App.Conversion;
 using SafeOpen.App.Pipeline;
+using SafeOpen.App.Ui;
 using SafeOpen.App.Watching;
+using SafeOpen.Core.Conversion;
+using SafeOpen.Core.Extensions;
 using SafeOpen.Core.Models;
 
 namespace SafeOpen.App;
@@ -14,7 +18,9 @@ public sealed class MainForm : Form
     private readonly Label _status;
     private readonly CheckBox _watchCheck;
     private readonly Button _undoButton;
+    private readonly Button _convertButton;
     private readonly SafeOpenFileProcessor _processor = new();
+    private readonly ConversionPipeline _conversion = new();
     private readonly SemaphoreSlim _queue = new(1, 1);
     private readonly TrayWatcherContext? _embeddedWatcher;
     private readonly CancellationTokenSource _lifetime = new();
@@ -86,19 +92,29 @@ public sealed class MainForm : Form
         };
         _undoButton.Click += async (_, _) => await UndoLastAsync();
 
+        _convertButton = new Button
+        {
+            Text = "Convert…",
+            AutoSize = true,
+            Left = 140,
+            Top = 38
+        };
+        _convertButton.Click += async (_, _) => await ConvertFilesAsync();
+
         _status = new Label
         {
             AutoSize = false,
             Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
-            Left = 180,
+            Left = 260,
             Top = 12,
             Height = 48,
-            Width = 500,
+            Width = 420,
             Text = "Ready."
         };
 
         bottom.Controls.Add(_watchCheck);
         bottom.Controls.Add(_undoButton);
+        bottom.Controls.Add(_convertButton);
         bottom.Controls.Add(_status);
 
         Controls.Add(_list);
@@ -244,6 +260,82 @@ public sealed class MainForm : Form
         finally
         {
             _undoButton.Enabled = true;
+        }
+    }
+
+    private async Task ConvertFilesAsync()
+    {
+        using var open = new OpenFileDialog
+        {
+            Title = "SafeOpen — choose file(s) to convert",
+            Multiselect = true,
+            CheckFileExists = true
+        };
+
+        if (open.ShowDialog(this) != DialogResult.OK || open.FileNames.Length == 0)
+        {
+            return;
+        }
+
+        var paths = open.FileNames;
+        var inputExt = ExtensionNormalizer.Normalize(Path.GetExtension(paths[0]));
+        var outputs = paths.Length > 1
+            ? (IReadOnlyList<string>)["pdf"]
+            : _conversion.Registry.GetOutputExtensions(inputExt);
+
+        if (outputs.Count == 0)
+        {
+            MessageBox.Show(
+                this,
+                $"No conversions are available for .{inputExt}.",
+                "SafeOpen — Convert",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+
+        var (target, keepMetadata, ok) = ConvertDialog.Prompt(this, outputs);
+        if (!ok || string.IsNullOrWhiteSpace(target))
+        {
+            return;
+        }
+
+        _convertButton.Enabled = false;
+        try
+        {
+            SetStatus($"Converting to .{target}…");
+            var progress = new Progress<ConversionProgress>(p => SetStatus(p.Message));
+            var result = await _conversion.ConvertAsync(
+                    paths,
+                    target,
+                    keepMetadata: keepMetadata,
+                    owner: this,
+                    progress: progress)
+                .ConfigureAwait(true);
+
+            if (!result.Success)
+            {
+                MessageBox.Show(
+                    this,
+                    result.ErrorMessage ?? "Conversion failed.",
+                    "SafeOpen — Convert",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                SetStatus(result.ErrorMessage ?? "Conversion failed.");
+                return;
+            }
+
+            var dest = string.Join("; ", result.OutputPaths.Select(Path.GetFileName));
+            AppendRow(
+                Path.GetFileName(paths[0]),
+                inputExt,
+                "Converted",
+                dest);
+            SetStatus($"Converted → {result.OutputPaths[0]}");
+        }
+        finally
+        {
+            _convertButton.Enabled = true;
         }
     }
 

@@ -1,4 +1,5 @@
 #include "SafeOpenCommand.h"
+#include "SafeOpenConvertCommand.h"
 
 #include <new>
 
@@ -22,18 +23,31 @@ STDAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void** ppv)
 {
     *ppv = nullptr;
 
-    if (rclsid != __uuidof(SafeOpenCommand))
+    if (rclsid == __uuidof(SafeOpenCommand))
     {
-        return CLASS_E_CLASSNOTAVAILABLE;
+        auto* factory = new (std::nothrow) SafeOpenClassFactory();
+        if (factory == nullptr)
+        {
+            return E_OUTOFMEMORY;
+        }
+
+        const HRESULT hr = factory->QueryInterface(riid, ppv);
+        factory->Release();
+        return hr;
     }
 
-    auto* factory = new (std::nothrow) SafeOpenClassFactory();
-    if (factory == nullptr)
+    if (rclsid == __uuidof(SafeOpenConvertCommand))
     {
-        return E_OUTOFMEMORY;
+        auto* factory = new (std::nothrow) SafeOpenConvertClassFactory();
+        if (factory == nullptr)
+        {
+            return E_OUTOFMEMORY;
+        }
+
+        const HRESULT hr = factory->QueryInterface(riid, ppv);
+        factory->Release();
+        return hr;
     }
 
-    const HRESULT hr = factory->QueryInterface(riid, ppv);
-    factory->Release();
-    return hr;
+    return CLASS_E_CLASSNOTAVAILABLE;
 }

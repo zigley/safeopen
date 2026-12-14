@@ -88,6 +88,10 @@
                 Id="7F3E9A2C-4B81-4D6E-9C15-8A0F2E6D1B47"
                 Path="SafeOpen.ShellExtension.dll"
                 ThreadingModel="STA" />
+              <com:Class
+                Id="A1B2C3D4-E5F6-7890-ABCD-EF1234567890"
+                Path="SafeOpen.ShellExtension.dll"
+                ThreadingModel="STA" />
             </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>
@@ -99,6 +103,9 @@
               <desktop5:Verb
                 Id="SafeOpen"
                 Clsid="7F3E9A2C-4B81-4D6E-9C15-8A0F2E6D1B47" />
+              <desktop5:Verb
+                Id="SafeOpenConvert"
+                Clsid="A1B2C3D4-E5F6-7890-ABCD-EF1234567890" />
             </desktop5:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>

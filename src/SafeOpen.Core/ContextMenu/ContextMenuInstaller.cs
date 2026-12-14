@@ -56,6 +56,16 @@ public sealed class ContextMenuInstaller : IContextMenuInstaller
             valueName: null,
             value: $"\"{fullExe}\" \"%1\"");
 
+        _registry.SetStringValue(
+            SafeOpenPaths.ConvertContextMenuShellKey,
+            "MUIVerb",
+            SafeOpenPaths.ConvertContextMenuVerbLabel);
+        _registry.SetStringValue(SafeOpenPaths.ConvertContextMenuShellKey, "Icon", fullExe);
+        _registry.SetStringValue(
+            SafeOpenPaths.ConvertContextMenuCommandKey,
+            valueName: null,
+            value: $"\"{fullExe}\" --convert \"%1\"");
+
         return Task.CompletedTask;
     }
 
@@ -71,6 +81,7 @@ public sealed class ContextMenuInstaller : IContextMenuInstaller
 
         // Only remove SafeOpen's own keys — never touch other shell verbs.
         _registry.DeleteKeyTree(SafeOpenPaths.ContextMenuShellKey);
+        _registry.DeleteKeyTree(SafeOpenPaths.ConvertContextMenuShellKey);
         return Task.CompletedTask;
     }
 
@@ -83,6 +94,8 @@ public sealed class ContextMenuInstaller : IContextMenuInstaller
             return Task.FromResult(true);
         }
 
-        return Task.FromResult(_registry.KeyExists(SafeOpenPaths.ContextMenuCommandKey));
+        return Task.FromResult(
+            _registry.KeyExists(SafeOpenPaths.ContextMenuCommandKey)
+            && _registry.KeyExists(SafeOpenPaths.ConvertContextMenuCommandKey));
     }
 }
