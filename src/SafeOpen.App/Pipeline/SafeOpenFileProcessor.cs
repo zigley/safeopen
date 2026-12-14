@@ -1,11 +1,9 @@
 using SafeOpen.App.Launching;
-using SafeOpen.App.Licensing;
 using SafeOpen.App.Scanning;
 using SafeOpen.App.Ui;
 using SafeOpen.Core.Abstractions;
 using SafeOpen.Core.Detection;
 using SafeOpen.Core.Hashing;
-using SafeOpen.Core.Licensing;
 using SafeOpen.Core.Models;
 using SafeOpen.Core.Routing;
 using SafeOpen.Core.Rules;
@@ -19,8 +17,6 @@ namespace SafeOpen.App.Pipeline;
 /// </summary>
 internal sealed class SafeOpenFileProcessor
 {
-    public const int LicenseDeniedExitCode = 6;
-
     private readonly IFileSignatureDetector _detector;
     private readonly IRulesStore _rulesStore;
     private readonly IFileRouter _router;
@@ -29,7 +25,7 @@ internal sealed class SafeOpenFileProcessor
     private readonly IMoveLog _moveLog;
     private readonly IFileHasher _hasher;
     private readonly IDefenderScanner _defender;
-    private readonly ILicenseService _license;
+    private readonly Action? _onSuccessfulOpen;
 
     public SafeOpenFileProcessor(
         IFileSignatureDetector? detector = null,
@@ -40,7 +36,7 @@ internal sealed class SafeOpenFileProcessor
         IMoveLog? moveLog = null,
         IFileHasher? hasher = null,
         IDefenderScanner? defender = null,
-        ILicenseService? license = null)
+        Action? onSuccessfulOpen = null)
     {
         _detector = detector ?? new FileSignatureDetector();
         _rulesStore = rulesStore ?? new JsonRulesStore();
@@ -50,7 +46,7 @@ internal sealed class SafeOpenFileProcessor
         _moveLog = moveLog ?? new JsonLinesMoveLog();
         _hasher = hasher ?? new Sha256FileHasher();
         _defender = defender ?? new DefenderScanner();
-        _license = license ?? LicenseServices.Current;
+        _onSuccessfulOpen = onSuccessfulOpen;
     }
 
     /// <summary>Creates a processor for the Downloads watcher (scan + notify only).</summary>
@@ -63,7 +59,6 @@ internal sealed class SafeOpenFileProcessor
         string filePath,
         IWin32Window? owner = null,
         bool sortEnabled = true,
-        bool promptForSubscription = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -73,17 +68,6 @@ internal sealed class SafeOpenFileProcessor
         }
 
         filePath = Path.GetFullPath(filePath);
-
-        var licenseDenied = await EnsureLicenseAsync(
-                filePath,
-                owner,
-                promptForSubscription,
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (licenseDenied is not null)
-        {
-            return licenseDenied;
-        }
 
         var rulesResult = await _rulesStore.LoadAsync(cancellationToken).ConfigureAwait(false);
         var signature = await _detector.DetectAsync(filePath, cancellationToken).ConfigureAwait(false);
@@ -119,18 +103,6 @@ internal sealed class SafeOpenFileProcessor
 
         filePath = Path.GetFullPath(filePath);
 
-        // Watcher never auto-opens; also skip scan/sort when subscription has lapsed.
-        var licenseDenied = await EnsureLicenseAsync(
-                filePath,
-                owner: null,
-                promptForSubscription: false,
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (licenseDenied is not null)
-        {
-            return licenseDenied;
-        }
-
         var signature = await _detector.DetectAsync(filePath, cancellationToken).ConfigureAwait(false);
         var scan = await ScanAsync(filePath, signature.IsHighRiskMismatch, cancellationToken)
             .ConfigureAwait(false);
@@ -141,39 +113,6 @@ internal sealed class SafeOpenFileProcessor
             scan,
             message: scan.Summary,
             exitCode: 0);
-    }
-
-    private async Task<FileProcessResult?> EnsureLicenseAsync(
-        string filePath,
-        IWin32Window? owner,
-        bool promptForSubscription,
-        CancellationToken cancellationToken)
-    {
-        var evaluation = await _license.EvaluateAsync(cancellationToken).ConfigureAwait(false);
-        if (evaluation.AllowsFeatures)
-        {
-            return null;
-        }
-
-        if (promptForSubscription)
-        {
-            // EnsureAccessAsync marshals ShowDialog onto the UI/STA thread.
-            var granted = await SubscriptionRequiredForm.EnsureAccessAsync(owner, _license, cancellationToken)
-                .ConfigureAwait(false);
-            if (granted)
-            {
-                return null;
-            }
-        }
-
-        return new FileProcessResult
-        {
-            FilePath = filePath,
-            Blocked = true,
-            Canceled = true,
-            Message = evaluation.Summary,
-            ExitCode = LicenseDeniedExitCode
-        };
     }
 
     public async Task<(bool Success, string Message)> UndoLastMoveAsync(
@@ -308,6 +247,7 @@ internal sealed class SafeOpenFileProcessor
         try
         {
             await _launcher.LaunchAsync(openRoute, forceOpen, cancellationToken).ConfigureAwait(false);
+            _onSuccessfulOpen?.Invoke();
             return CreateResult(
                 scan.FilePath,
                 signature,

@@ -24,15 +24,4 @@ internal static class TrayBalloon
         };
         tray.ShowBalloonTip(8000);
     }
-
-    public static void ShowLicenseRequired(NotifyIcon tray, string? detail = null)
-    {
-        ArgumentNullException.ThrowIfNull(tray);
-        tray.BalloonTipTitle = "SafeOpen — Subscription required";
-        tray.BalloonTipText = string.IsNullOrWhiteSpace(detail)
-            ? "Downloads watching is paused for scans until you subscribe or start a trial. Open SafeOpen to Subscribe."
-            : detail;
-        tray.BalloonTipIcon = ToolTipIcon.Warning;
-        tray.ShowBalloonTip(10000);
-    }
 }

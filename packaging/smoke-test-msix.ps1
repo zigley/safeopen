@@ -124,28 +124,6 @@ if (Test-Path $startupStateRoot) {
     Write-Host "Startup SystemAppData present: $startupStateRoot"
 }
 
-Write-Host "Checking --license-status with SAFEOPEN_FAKE_LICENSE=active..."
-$previousFake = $env:SAFEOPEN_FAKE_LICENSE
-try {
-    $env:SAFEOPEN_FAKE_LICENSE = "active"
-    $licenseOutput = & $workingAlias --license-status 2>&1 | Out-String
-    Write-Host $licenseOutput
-    if ($LASTEXITCODE -ne 0) {
-        throw "--license-status with fake active failed with exit code $LASTEXITCODE"
-    }
-    if ($licenseOutput -notmatch "Active|Trial|OfflineGrace|NotRequired") {
-        throw "Unexpected --license-status output (expected an allowing state)."
-    }
-}
-finally {
-    if ($null -eq $previousFake) {
-        Remove-Item Env:SAFEOPEN_FAKE_LICENSE -ErrorAction SilentlyContinue
-    }
-    else {
-        $env:SAFEOPEN_FAKE_LICENSE = $previousFake
-    }
-}
-
 Write-Host "Smoke-testing --convert PNG to JPG..."
 $sampleDir = Join-Path $env:TEMP ("SafeOpenConvertSmoke-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $sampleDir | Out-Null
@@ -167,28 +145,16 @@ try {
         $bmp.Dispose()
     }
 
-    $previousFake = $env:SAFEOPEN_FAKE_LICENSE
-    try {
-        $env:SAFEOPEN_FAKE_LICENSE = "active"
-        $convertOut = & $workingAlias --convert $bmpPath --to jpg --out $sampleDir 2>&1 | Out-String
-        Write-Host $convertOut
-        if ($LASTEXITCODE -ne 0) {
-            throw "--convert PNG to JPG failed with exit code $LASTEXITCODE"
-        }
-        $jpg = Get-ChildItem -Path $sampleDir -Filter "*.jpg" | Select-Object -First 1
-        if (-not $jpg) {
-            throw "Expected a .jpg output next to the sample PNG."
-        }
-        Write-Host "Convert smoke wrote $($jpg.FullName)"
+    $convertOut = & $workingAlias --convert $bmpPath --to jpg --out $sampleDir 2>&1 | Out-String
+    Write-Host $convertOut
+    if ($LASTEXITCODE -ne 0) {
+        throw "--convert PNG to JPG failed with exit code $LASTEXITCODE"
     }
-    finally {
-        if ($null -eq $previousFake) {
-            Remove-Item Env:SAFEOPEN_FAKE_LICENSE -ErrorAction SilentlyContinue
-        }
-        else {
-            $env:SAFEOPEN_FAKE_LICENSE = $previousFake
-        }
+    $jpg = Get-ChildItem -Path $sampleDir -Filter "*.jpg" | Select-Object -First 1
+    if (-not $jpg) {
+        throw "Expected a .jpg output next to the sample PNG."
     }
+    Write-Host "Convert smoke wrote $($jpg.FullName)"
 }
 finally {
     Remove-Item -Recurse -Force $sampleDir -ErrorAction SilentlyContinue

@@ -66,14 +66,14 @@
 <body>
   <main>
     <h1>SafeOpen Privacy Policy</h1>
-    <p class="meta">Effective date: December 14, 2026 · Applies to the SafeOpen Windows app (Microsoft Store and GitHub releases).</p>
+    <p class="meta">Effective date: December 14, 2026 · Applies to the SafeOpen Windows app (free Microsoft Store listing and GitHub releases).</p>
 
     <section>
       <h2>Summary</h2>
       <p>
-        SafeOpen processes files on your device. It does not upload your files to SafeOpen servers,
-        and the app does not include analytics or advertising SDKs. Payments for Store builds are
-        handled by the Microsoft Store.
+        SafeOpen is <strong>free and open source</strong> (MIT). It processes files on your device.
+        It does not upload your files to SafeOpen servers, and the app does not include analytics or
+        advertising SDKs. There is no paid subscription or in-app purchase gate.
       </p>
     </section>
 
@@ -91,20 +91,34 @@
       <h2>Data SafeOpen stores on your device</h2>
       <p>
         Runtime data may be written under your Windows user profile (for example
-        <code>%AppData%\SafeOpen</code>), such as sorting rules, an undo move log, and a short-lived
-        license status cache for offline grace. That data stays on your device and is cleaned up with
+        <code>%AppData%\SafeOpen</code>), such as sorting rules, an undo move log, local settings
+        (including optional “don’t show donate prompt again”), and a cached copy of the last good
+        sponsor/donate config JSON or image. That data stays on your device and is cleaned up with
         the app’s packaged AppData when you uninstall a Store build (unpackaged installs leave the
         folder for you to delete).
       </p>
     </section>
 
     <section>
-      <h2>Payments and licensing</h2>
+      <h2>Donations and sponsor / affiliate spot</h2>
       <p>
-        Microsoft Store builds use Store subscription add-ons. Purchase, billing, renewals, and
-        refunds are processed by Microsoft through your Microsoft account. SafeOpen does not receive
-        or store your payment card details.
+        SafeOpen may show an optional, dismissible donation prompt and a small sponsored or affiliate
+        spot. To keep those links current, the app can fetch a small JSON file (and optionally an image)
+        from this project’s public GitHub repository, for example
+        <code>https://raw.githubusercontent.com/zigley/safeopen/main/sponsor/spot.json</code>.
       </p>
+      <ul>
+        <li>The request is a normal HTTPS GET. SafeOpen does <strong>not</strong> send personal data,
+          account identifiers, or scanned file contents with that request.</li>
+        <li>SafeOpen does <strong>not</strong> set cookies for this feature and does not embed tracking
+          or advertising SDKs.</li>
+        <li>Downloads are capped (short timeout and size limits). If the network is unavailable or the
+          config is invalid, the app fails silently and hides the spot.</li>
+        <li>Donate and spot links open in your default browser only. PayPal or a destination site may
+          process data under their own policies after you leave SafeOpen.</li>
+        <li>Sponsored and affiliate spots always show a clear label (for example “Sponsored” or
+          “Affiliate link”) for disclosure.</li>
+      </ul>
     </section>
 
     <section>
@@ -115,8 +129,8 @@
         in the application code reviewed for this policy.
       </p>
       <p>
-        Windows, Microsoft Defender, and the Microsoft Store may process data under Microsoft’s own
-        privacy terms when those platform features run.
+        Windows, Microsoft Defender, and (for Store installs) the Microsoft Store may process data under
+        Microsoft’s own privacy terms when those platform features run.
       </p>
     </section>
 
@@ -129,7 +143,7 @@
     </section>
 
     <footer>
-      SafeOpen is open source under the MIT License. This page is the privacy policy URL intended for
+      SafeOpen is free and open source under the MIT License. This page is the privacy policy URL intended for
       Microsoft Store submission.
     </footer>
   </main>
