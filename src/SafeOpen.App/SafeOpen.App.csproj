@@ -24,9 +24,9 @@
           AfterTargets="ComputeFilesToPublish"
           Condition="'$(RuntimeIdentifier)' == 'win-x64'">
     <ItemGroup>
-      <!-- RID-folder natives that are not win-x64 (linux/osx/arm64/x86/musl/wasm). -->
+      <!-- Drop non-Windows RID natives; keep win-x64 plus win/any RID fallbacks. -->
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
-        Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/')) And !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/win-x64/'))" />
+        Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/')) And !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/win-x64/')) And !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/win/')) And !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').Contains('runtimes/any/'))" />
 
       <!-- Flat-copied foreign shared libraries. -->
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
