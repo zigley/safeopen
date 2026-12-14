@@ -155,6 +155,28 @@ public sealed class SponsorConfigParserTests
     }
 
     [Fact]
+    public void PreferredLabel_overrides_wire_label_for_new_clients()
+    {
+        const string json = """
+            {
+              "spots": [
+                {
+                  "text": "Developer shop",
+                  "linkUrl": "https://www.etsy.com/shop/acultcreations",
+                  "label": "Sponsored",
+                  "preferredLabel": "From the developer"
+                }
+              ]
+            }
+            """;
+
+        var result = SponsorConfigParser.Parse(json);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal("From the developer", result.Config!.Spots[0].Label);
+    }
+
+    [Fact]
     public void PickSpot_returns_null_when_empty()
     {
         Assert.Null(SponsorConfigParser.PickSpot(Array.Empty<SponsorSpot>(), DateTimeOffset.UtcNow));
@@ -219,6 +241,8 @@ public sealed class SponsorConfigParserTests
         Assert.Equal("From the developer", result.Config.Spots[0].Label);
         Assert.Equal("https://www.etsy.com/shop/acultcreations", result.Config.Spots[0].LinkUrl);
         Assert.Null(result.Config.Spots[0].ImageUrl);
+        Assert.Contains("\"label\": \"Sponsored\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"preferredLabel\": \"From the developer\"", json, StringComparison.Ordinal);
     }
 
     [Fact]

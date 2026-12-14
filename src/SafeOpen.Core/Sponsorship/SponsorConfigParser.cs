@@ -203,6 +203,16 @@ public static class SponsorConfigParser
             return SpotParseResult.Fail(labelTypeError!);
         }
 
+        if (!TryReadOptionalStringIgnoreCase(
+                element,
+                "preferredLabel",
+                path,
+                out var preferredLabelRaw,
+                out var preferredLabelTypeError))
+        {
+            return SpotParseResult.Fail(preferredLabelTypeError!);
+        }
+
         text ??= "";
 
         if (string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(imageUrl))
@@ -226,9 +236,21 @@ public static class SponsorConfigParser
             return SpotParseResult.Fail($"{path} invalid imageUrl: {imageError}");
         }
 
+        // Wire "label" stays on values older clients already accept (Sponsored / Affiliate link).
+        // Newer clients may set preferredLabel (e.g. From the developer) for accurate disclosure.
         if (!TryNormalizeLabel(labelRaw, out var label, out var labelError))
         {
             return SpotParseResult.Fail($"{path} {labelError}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(preferredLabelRaw))
+        {
+            if (!TryNormalizeLabel(preferredLabelRaw, out var preferred, out var preferredError))
+            {
+                return SpotParseResult.Fail($"{path} preferredLabel: {preferredError}");
+            }
+
+            label = preferred;
         }
 
         return SpotParseResult.Ok(new SponsorSpot

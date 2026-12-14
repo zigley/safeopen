@@ -283,7 +283,7 @@ Optional support (non-blocking):
 ### Owner: set PayPal and spot links
 
 1. **Fallback PayPal URL (code constant):** `src/SafeOpen.Core/Sponsorship/DonateUrls.cs` → `FallbackPayPalDonateUrl` (already set to the owner’s PayPal donate link).
-2. **Live remote config (preferred):** edit [`sponsor/spot.json`](sponsor/spot.json) on `main` — `donateUrl` plus each spot’s `text` / `imageUrl` / `linkUrl` / `label` (or the optional `spots` rotation list). Allowed labels: `From the developer`, `Sponsored`, `Affiliate link`.
+2. **Live remote config (preferred):** edit [`sponsor/spot.json`](sponsor/spot.json) on `main` — `donateUrl` plus each spot’s `text` / `imageUrl` / `linkUrl` / `label` (or the optional `spots` rotation list). Allowed labels: `From the developer`, `Sponsored`, `Affiliate link`. For older builds that only accept `Sponsored` / `Affiliate link`, keep wire `label` on one of those values and set optional `preferredLabel` (e.g. `From the developer`) for newer clients.
 
 Rules enforced in code: https URLs only, size/time caps, fail silent / hide spot, open links in the default browser only, no tracking SDKs or cookies from SafeOpen.
 

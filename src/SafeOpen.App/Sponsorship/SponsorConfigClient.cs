@@ -55,7 +55,7 @@ internal sealed class SponsorConfigClient : IDisposable
     {
         try
         {
-            var remote = await TryFetchRemoteAsync(cancellationToken).ConfigureAwait(false);
+            var remote = SanitizeConfig(await TryFetchRemoteAsync(cancellationToken).ConfigureAwait(false));
             if (remote is not null)
             {
                 _lastConfig = remote;
@@ -68,7 +68,7 @@ internal sealed class SponsorConfigClient : IDisposable
             // Fall through to cache.
         }
 
-        var cached = TryReadCache();
+        var cached = SanitizeConfig(TryReadCache());
         _lastConfig = cached;
         return cached;
     }
@@ -244,12 +244,47 @@ internal sealed class SponsorConfigClient : IDisposable
 
             var json = File.ReadAllText(_cacheJsonPath);
             var parsed = SponsorConfigParser.Parse(json);
-            return parsed.Success ? parsed.Config : null;
+            return parsed.Success ? SanitizeConfig(parsed.Config) : null;
         }
         catch
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Drops placeholder EXAMPLE / example.com spots left by older caches so a failed remote
+    /// refresh cannot keep showing retired demo entries.
+    /// </summary>
+    internal static SponsorRemoteConfig? SanitizeConfig(SponsorRemoteConfig? config)
+    {
+        if (config is null)
+        {
+            return null;
+        }
+
+        var kept = config.Spots.Where(spot => !IsPlaceholderSpot(spot)).ToList();
+        if (kept.Count == config.Spots.Count)
+        {
+            return config;
+        }
+
+        return new SponsorRemoteConfig
+        {
+            DonateUrl = config.DonateUrl,
+            Spots = kept
+        };
+    }
+
+    private static bool IsPlaceholderSpot(SponsorSpot spot)
+    {
+        if (spot.Text.Contains("EXAMPLE", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return Uri.TryCreate(spot.LinkUrl, UriKind.Absolute, out var uri)
+            && uri.Host.Equals("example.com", StringComparison.OrdinalIgnoreCase);
     }
 
     private void TryWriteImageCache(byte[] bytes, string imageUrl)
