@@ -1,36 +1,33 @@
-using SafeOpen.App.Licensing;
 using SafeOpen.App.Scanning;
-using SafeOpen.App.Ui;
 using SafeOpen.Core.Abstractions;
 using SafeOpen.Core.Conversion;
 using SafeOpen.Core.Detection;
 using SafeOpen.Core.Hashing;
-using SafeOpen.Core.Licensing;
 using SafeOpen.Core.Models;
 using SafeOpen.Core.Scanning;
 
 namespace SafeOpen.App.Conversion;
 
 /// <summary>
-/// License → hash → scan → refuse if flagged → TOCTOU snapshot convert.
+/// Hash → scan → refuse if flagged → TOCTOU snapshot convert.
 /// </summary>
 internal sealed class ConversionPipeline
 {
-    private readonly ILicenseService _license;
     private readonly IFileHasher _hasher;
     private readonly IDefenderScanner _defender;
     private readonly ConversionService _conversion;
+    private readonly Action? _onSuccessfulConvert;
 
     public ConversionPipeline(
-        ILicenseService? license = null,
         IFileHasher? hasher = null,
         IDefenderScanner? defender = null,
-        ConversionService? conversion = null)
+        ConversionService? conversion = null,
+        Action? onSuccessfulConvert = null)
     {
-        _license = license ?? LicenseServices.Current;
         _hasher = hasher ?? new Sha256FileHasher();
         _defender = defender ?? new DefenderScanner();
         _conversion = conversion ?? new ConversionService(hasher: _hasher);
+        _onSuccessfulConvert = onSuccessfulConvert;
     }
 
     public ConversionRegistry Registry => _conversion.Registry;
@@ -42,35 +39,14 @@ internal sealed class ConversionPipeline
         bool keepMetadata = false,
         int imageQuality = ConversionDefaults.DefaultImageQuality,
         IWin32Window? owner = null,
-        bool promptForSubscription = true,
         IProgress<ConversionProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        _ = owner;
+
         if (!ConversionPathValidator.TryValidateSources(sourcePaths, out var sources, out var pathError))
         {
             return ConversionPipelineResult.Fail(pathError ?? "Invalid source path.");
-        }
-
-        var evaluation = await _license.EvaluateAsync(cancellationToken).ConfigureAwait(false);
-        if (!evaluation.AllowsFeatures)
-        {
-            if (promptForSubscription)
-            {
-                var granted = await SubscriptionRequiredForm.EnsureAccessAsync(owner, _license, cancellationToken)
-                    .ConfigureAwait(false);
-                if (!granted)
-                {
-                    return ConversionPipelineResult.Fail(
-                        evaluation.Summary,
-                        exitCode: SafeOpen.App.Pipeline.SafeOpenFileProcessor.LicenseDeniedExitCode);
-                }
-            }
-            else
-            {
-                return ConversionPipelineResult.Fail(
-                    evaluation.Summary,
-                    exitCode: SafeOpen.App.Pipeline.SafeOpenFileProcessor.LicenseDeniedExitCode);
-            }
         }
 
         var hashes = new List<string>(sources.Count);
@@ -126,6 +102,7 @@ internal sealed class ConversionPipeline
             return ConversionPipelineResult.Fail(result.ErrorMessage ?? "Conversion failed.");
         }
 
+        _onSuccessfulConvert?.Invoke();
         return new ConversionPipelineResult
         {
             Success = true,

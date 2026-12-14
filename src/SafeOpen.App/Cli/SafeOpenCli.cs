@@ -1,5 +1,4 @@
 using SafeOpen.App.Launching;
-using SafeOpen.App.Licensing;
 using SafeOpen.App.Packaging;
 using SafeOpen.App.Pipeline;
 using SafeOpen.App.Registry;
@@ -11,7 +10,6 @@ using SafeOpen.Core.ContextMenu;
 using SafeOpen.Core.Detection;
 using SafeOpen.Core.Extensions;
 using SafeOpen.Core.Hashing;
-using SafeOpen.Core.Licensing;
 using SafeOpen.Core.Models;
 using SafeOpen.Core.Packaging;
 using SafeOpen.Core.Paths;
@@ -27,7 +25,7 @@ namespace SafeOpen.App.Cli;
 /// CLI: SafeOpen.exe [--dry-run] [--scan] [--no-sort] &lt;file&gt;
 ///      | --convert &lt;file&gt; --to &lt;ext&gt; [--out &lt;dir&gt;] [--keep-metadata]
 ///      | --install | --uninstall | --undo [--list]
-///      | --autostart on|off | --license-status | --version | --watch (handled in Program)
+///      | --autostart on|off | --version | --watch (handled in Program)
 /// </summary>
 internal static class SafeOpenCli
 {
@@ -54,11 +52,6 @@ internal static class SafeOpenCli
         {
             Console.WriteLine(SafeOpenVersion.GetDisplayVersion());
             return 0;
-        }
-
-        if (options.ShowLicenseStatus)
-        {
-            return await PrintLicenseStatusAsync(cancellationToken).ConfigureAwait(false);
         }
 
         if (options.Convert is not null)
@@ -91,12 +84,6 @@ internal static class SafeOpenCli
         {
             Console.Error.WriteLine($"File not found: {options.FilePath}");
             return 1;
-        }
-
-        var licenseGate = await EnsureLicensedForFileOpsAsync(cancellationToken).ConfigureAwait(false);
-        if (licenseGate is not null)
-        {
-            return licenseGate.Value;
         }
 
         var filePath = Path.GetFullPath(options.FilePath);
@@ -490,48 +477,6 @@ internal static class SafeOpenCli
         }
     }
 
-    private static async Task<int> PrintLicenseStatusAsync(CancellationToken cancellationToken)
-    {
-        var license = LicenseServices.Current;
-        var evaluation = await license.EvaluateAsync(cancellationToken).ConfigureAwait(false);
-        Console.WriteLine(LicenseServices.FormatStatusLine(evaluation, license));
-        return evaluation.AllowsFeatures ? 0 : SafeOpenFileProcessor.LicenseDeniedExitCode;
-    }
-
-    /// <summary>
-    /// Gates scan/open/sort for packaged builds. Shows the Subscribe dialog when access is denied.
-    /// </summary>
-    private static async Task<int?> EnsureLicensedForFileOpsAsync(CancellationToken cancellationToken)
-    {
-        var license = LicenseServices.Current;
-        if (!license.LicensingRequired)
-        {
-            return null;
-        }
-
-        var evaluation = await license.EvaluateAsync(cancellationToken).ConfigureAwait(false);
-        if (evaluation.AllowsFeatures)
-        {
-            return null;
-        }
-
-        Console.Error.WriteLine(evaluation.Summary);
-        Console.Error.WriteLine("Opening subscription dialog…");
-
-        // Right-click / CLI file path: offer Subscribe UI (Store purchase requires a window HWND).
-        ApplicationConfiguration.Initialize();
-        var granted = await SubscriptionRequiredForm.EnsureAccessAsync(owner: null, license, cancellationToken)
-            .ConfigureAwait(true);
-        if (granted)
-        {
-            return null;
-        }
-
-        Console.Error.WriteLine(
-            "Subscription required. Run SafeOpen.exe --license-status or use Subscribe in the UI.");
-        return SafeOpenFileProcessor.LicenseDeniedExitCode;
-    }
-
     internal static bool TryParseArgs(
         string[] args,
         out CliOptions options,
@@ -593,12 +538,6 @@ internal static class SafeOpenCli
             if (string.Equals(arg, "--undo", StringComparison.OrdinalIgnoreCase))
             {
                 options.Undo = true;
-                continue;
-            }
-
-            if (string.Equals(arg, "--license-status", StringComparison.OrdinalIgnoreCase))
-            {
-                options.ShowLicenseStatus = true;
                 continue;
             }
 
@@ -711,7 +650,6 @@ internal static class SafeOpenCli
             options.Uninstall,
             options.Undo,
             options.ShowVersion,
-            options.ShowLicenseStatus,
             options.Autostart is not null,
             options.Convert is not null
         }.Count(f => f);
@@ -719,15 +657,15 @@ internal static class SafeOpenCli
         if (exclusiveFlags > 1)
         {
             error =
-                "--convert, --install, --uninstall, --undo, --autostart, --version, and --license-status cannot be combined.";
+                "--convert, --install, --uninstall, --undo, --autostart, and --version cannot be combined.";
             return false;
         }
 
-        if (options.ShowVersion || options.ShowLicenseStatus)
+        if (options.ShowVersion)
         {
             if (positional.Count > 0 || options.DryRun || options.ForceScan || options.NoSort || options.UndoList)
             {
-                error = "That status command cannot be combined with a file path or other options.";
+                error = "--version cannot be combined with a file path or other options.";
                 return false;
             }
 
@@ -865,7 +803,6 @@ internal static class SafeOpenCli
               SafeOpen.exe --undo --list
               SafeOpen.exe --watch
               SafeOpen.exe --autostart on|off
-              SafeOpen.exe --license-status
               SafeOpen.exe --convert <file> --to <ext> [--out <dir>] [--keep-metadata]
               SafeOpen.exe --version
 
@@ -874,7 +811,7 @@ internal static class SafeOpenCli
                               Skips scanning unless --scan is also given.
               --scan          With --dry-run, run Microsoft Defender and print the verdict.
               --no-sort       Open in place; do not move into the rule sort folder.
-              --convert       Convert after scanning (paid in packaged builds). Repeat for multi-image→PDF.
+              --convert       Convert after scanning. Repeat for multi-image→PDF.
               --to            Target extension (jpg, png, webp, pdf, stl, obj, 3mf, …).
                               Omit to pick from a dialog (Explorer / interactive).
               --out           Output directory (default: next to the source file).
@@ -888,13 +825,10 @@ internal static class SafeOpenCli
               --watch         Tray icon watching Downloads (scan + notify only; never auto-opens).
               --autostart     on|off — start the watcher with Windows.
                               Unpackaged: HKCU Run\SafeOpen. Packaged: windows.startupTask. Off by default.
-              --license-status
-                              Print Store subscription / trial / offline-grace state and exit.
               --version, -V   Print the SafeOpen version and exit.
               --help, -h      Show this help.
 
-            Packaged Store builds require an active monthly or yearly subscription or trial for scan/open/sort/convert.
-            Unpackaged zip builds are ungated (dev). Override with SAFEOPEN_FAKE_LICENSE=active|yearly|trial|expired|offline.
+            SafeOpen is free and open source (MIT). Optional donations support development.
             Word→PDF needs Microsoft Word or LibreOffice (not bundled).
             A Defender Clean verdict means Defender did not report a threat — it does not guarantee a file is harmless.
             """);
@@ -910,7 +844,6 @@ internal static class SafeOpenCli
         public bool Undo { get; set; }
         public bool UndoList { get; set; }
         public bool ShowVersion { get; set; }
-        public bool ShowLicenseStatus { get; set; }
         public bool? Autostart { get; set; }
         public ConvertCli.ConvertOptions? Convert { get; set; }
         public string FilePath { get; set; } = string.Empty;
