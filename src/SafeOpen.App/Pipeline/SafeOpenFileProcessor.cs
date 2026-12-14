@@ -1,19 +1,14 @@
 using SafeOpen.App.Launching;
-using SafeOpen.App.Licensing;
 using SafeOpen.App.Scanning;
 using SafeOpen.App.Ui;
 using SafeOpen.Core.Abstractions;
 using SafeOpen.Core.Detection;
 using SafeOpen.Core.Hashing;
-using SafeOpen.Core.Licensing;
 using SafeOpen.Core.Models;
 using SafeOpen.Core.Routing;
 using SafeOpen.Core.Rules;
 using SafeOpen.Core.Scanning;
-using SafeOpen.Core.Security;
 using SafeOpen.Core.Sorting;
-using SafeOpen.Core.VirusTotal;
-using SafeOpen.Core.Watching;
 
 namespace SafeOpen.App.Pipeline;
 
@@ -22,52 +17,40 @@ namespace SafeOpen.App.Pipeline;
 /// </summary>
 internal sealed class SafeOpenFileProcessor
 {
-    public const int LicenseDeniedExitCode = 6;
-
     private readonly IFileSignatureDetector _detector;
     private readonly IRulesStore _rulesStore;
     private readonly IFileRouter _router;
     private readonly IAppLauncher _launcher;
-    private readonly IApiKeyStore _keyStore;
     private readonly IFileSorter _sorter;
     private readonly IMoveLog _moveLog;
     private readonly IFileHasher _hasher;
     private readonly IDefenderScanner _defender;
-    private readonly Func<IVirusTotalClient> _virusTotalFactory;
-    private readonly SlidingWindowRateLimiter? _virusTotalRateLimiter;
-    private readonly ILicenseService _license;
+    private readonly Action? _onSuccessfulOpen;
 
     public SafeOpenFileProcessor(
         IFileSignatureDetector? detector = null,
         IRulesStore? rulesStore = null,
         IFileRouter? router = null,
         IAppLauncher? launcher = null,
-        IApiKeyStore? keyStore = null,
         IFileSorter? sorter = null,
         IMoveLog? moveLog = null,
         IFileHasher? hasher = null,
         IDefenderScanner? defender = null,
-        Func<IVirusTotalClient>? virusTotalFactory = null,
-        SlidingWindowRateLimiter? virusTotalRateLimiter = null,
-        ILicenseService? license = null)
+        Action? onSuccessfulOpen = null)
     {
         _detector = detector ?? new FileSignatureDetector();
         _rulesStore = rulesStore ?? new JsonRulesStore();
         _router = router ?? new FileRouter();
         _launcher = launcher ?? new ProcessAppLauncher();
-        _keyStore = keyStore ?? new DpapiApiKeyStore();
         _sorter = sorter ?? new FileSorter();
         _moveLog = moveLog ?? new JsonLinesMoveLog();
         _hasher = hasher ?? new Sha256FileHasher();
         _defender = defender ?? new DefenderScanner();
-        _virusTotalFactory = virusTotalFactory
-                             ?? (() => VirusTotalClient.Create(_keyStore.GetVirusTotalApiKeyAsync));
-        _virusTotalRateLimiter = virusTotalRateLimiter;
-        _license = license ?? LicenseServices.Current;
+        _onSuccessfulOpen = onSuccessfulOpen;
     }
-    /// <summary>Creates a processor whose VirusTotal lookups share a 4/min free-tier limiter.</summary>
-    public static SafeOpenFileProcessor CreateForWatcher() =>
-        new(virusTotalRateLimiter: SlidingWindowRateLimiter.ForVirusTotalFreeTier());
+
+    /// <summary>Creates a processor for the Downloads watcher (scan + notify only).</summary>
+    public static SafeOpenFileProcessor CreateForWatcher() => new();
 
     /// <summary>
     /// Full right-click / drop pipeline: detect, scan, warn dialog, sort, open.
@@ -76,7 +59,6 @@ internal sealed class SafeOpenFileProcessor
         string filePath,
         IWin32Window? owner = null,
         bool sortEnabled = true,
-        bool promptForSubscription = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -87,23 +69,12 @@ internal sealed class SafeOpenFileProcessor
 
         filePath = Path.GetFullPath(filePath);
 
-        var licenseDenied = await EnsureLicenseAsync(
-                filePath,
-                owner,
-                promptForSubscription,
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (licenseDenied is not null)
-        {
-            return licenseDenied;
-        }
-
         var rulesResult = await _rulesStore.LoadAsync(cancellationToken).ConfigureAwait(false);
         var signature = await _detector.DetectAsync(filePath, cancellationToken).ConfigureAwait(false);
         var route = await _router.DecideAsync(filePath, signature, rulesResult.Rules, cancellationToken)
             .ConfigureAwait(false);
 
-        var scan = await ScanAsync(filePath, signature.IsHighRiskMismatch, useRateLimit: false, cancellationToken)
+        var scan = await ScanAsync(filePath, signature.IsHighRiskMismatch, cancellationToken)
             .ConfigureAwait(false);
 
         return await OpenAfterScanAsync(
@@ -119,7 +90,6 @@ internal sealed class SafeOpenFileProcessor
 
     /// <summary>
     /// Watcher path: detect + scan only. Never sorts, opens, or shows a modal dialog.
-    /// VirusTotal lookups are rate-limited when a limiter was supplied; Defender still runs immediately.
     /// </summary>
     public async Task<FileProcessResult> ScanOnlyAsync(
         string filePath,
@@ -133,24 +103,8 @@ internal sealed class SafeOpenFileProcessor
 
         filePath = Path.GetFullPath(filePath);
 
-        // Watcher never auto-opens; also skip scan/sort when subscription has lapsed.
-        var licenseDenied = await EnsureLicenseAsync(
-                filePath,
-                owner: null,
-                promptForSubscription: false,
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (licenseDenied is not null)
-        {
-            return licenseDenied;
-        }
-
         var signature = await _detector.DetectAsync(filePath, cancellationToken).ConfigureAwait(false);
-        var scan = await ScanAsync(
-                filePath,
-                signature.IsHighRiskMismatch,
-                useRateLimit: true,
-                cancellationToken)
+        var scan = await ScanAsync(filePath, signature.IsHighRiskMismatch, cancellationToken)
             .ConfigureAwait(false);
 
         return CreateResult(
@@ -161,38 +115,6 @@ internal sealed class SafeOpenFileProcessor
             exitCode: 0);
     }
 
-    private async Task<FileProcessResult?> EnsureLicenseAsync(
-        string filePath,
-        IWin32Window? owner,
-        bool promptForSubscription,
-        CancellationToken cancellationToken)
-    {
-        var evaluation = await _license.EvaluateAsync(cancellationToken).ConfigureAwait(false);
-        if (evaluation.AllowsFeatures)
-        {
-            return null;
-        }
-
-        if (promptForSubscription)
-        {
-            // EnsureAccessAsync marshals ShowDialog onto the UI/STA thread.
-            var granted = await SubscriptionRequiredForm.EnsureAccessAsync(owner, _license, cancellationToken)
-                .ConfigureAwait(false);
-            if (granted)
-            {
-                return null;
-            }
-        }
-
-        return new FileProcessResult
-        {
-            FilePath = filePath,
-            Blocked = true,
-            Canceled = true,
-            Message = evaluation.Summary,
-            ExitCode = LicenseDeniedExitCode
-        };
-    }
     public async Task<(bool Success, string Message)> UndoLastMoveAsync(
         CancellationToken cancellationToken = default)
     {
@@ -208,30 +130,11 @@ internal sealed class SafeOpenFileProcessor
     private async Task<ScanResult> ScanAsync(
         string filePath,
         bool isHighRiskMismatch,
-        bool useRateLimit,
         CancellationToken cancellationToken)
     {
-        var inner = _virusTotalFactory();
-        IVirusTotalClient vt = inner;
-        if (useRateLimit)
-        {
-            var limiter = _virusTotalRateLimiter ?? SlidingWindowRateLimiter.ForVirusTotalFreeTier();
-            vt = new RateLimitedVirusTotalClient(inner, limiter);
-        }
-
-        try
-        {
-            var scanner = new FileScanner(_hasher, _defender, vt);
-            return await scanner.ScanAsync(filePath, isHighRiskMismatch, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            if (inner is IDisposable disposable)
-            {
-                disposable.Dispose();
-            }
-        }
+        var scanner = new FileScanner(_hasher, _defender);
+        return await scanner.ScanAsync(filePath, isHighRiskMismatch, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task<FileProcessResult> OpenAfterScanAsync(
@@ -344,6 +247,7 @@ internal sealed class SafeOpenFileProcessor
         try
         {
             await _launcher.LaunchAsync(openRoute, forceOpen, cancellationToken).ConfigureAwait(false);
+            _onSuccessfulOpen?.Invoke();
             return CreateResult(
                 scan.FilePath,
                 signature,

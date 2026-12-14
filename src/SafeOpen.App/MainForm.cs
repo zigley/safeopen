@@ -1,10 +1,12 @@
 using SafeOpen.App.Conversion;
 using SafeOpen.App.Pipeline;
+using SafeOpen.App.Sponsorship;
 using SafeOpen.App.Ui;
 using SafeOpen.App.Watching;
 using SafeOpen.Core.Conversion;
 using SafeOpen.Core.Extensions;
 using SafeOpen.Core.Models;
+using SafeOpen.Core.Sponsorship;
 
 namespace SafeOpen.App;
 
@@ -19,8 +21,11 @@ public sealed class MainForm : Form
     private readonly CheckBox _watchCheck;
     private readonly Button _undoButton;
     private readonly Button _convertButton;
-    private readonly SafeOpenFileProcessor _processor = new();
-    private readonly ConversionPipeline _conversion = new();
+    private readonly SponsorSpotControl _sponsorSpot;
+    private readonly SafeOpenFileProcessor _processor;
+    private readonly ConversionPipeline _conversion;
+    private readonly DonatePromptCoordinator _donatePrompts = new();
+    private readonly SponsorConfigClient _sponsorClient = new();
     private readonly SemaphoreSlim _queue = new(1, 1);
     private readonly TrayWatcherContext? _embeddedWatcher;
     private readonly CancellationTokenSource _lifetime = new();
@@ -39,20 +44,25 @@ public sealed class MainForm : Form
     internal MainForm(TrayWatcherContext? embeddedWatcher, bool watchDownloadsInitially)
     {
         _embeddedWatcher = embeddedWatcher;
+        _processor = new SafeOpenFileProcessor(onSuccessfulOpen: OnSuccessfulOpenOrConvert);
+        _conversion = new ConversionPipeline(onSuccessfulConvert: OnSuccessfulOpenOrConvert);
 
         Text = "SafeOpen";
         Width = 720;
-        Height = 460;
+        Height = 500;
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(560, 360);
+        MinimumSize = new Size(560, 380);
         AllowDrop = true;
+
+        var menu = BuildMenuStrip();
+        MainMenuStrip = menu;
 
         _hint = new Label
         {
             Dock = DockStyle.Top,
             Height = 48,
             TextAlign = ContentAlignment.MiddleCenter,
-            Text = "Drop files here to detect, scan, sort, and open (same as right-click). Folders are ignored."
+            Text = "Drop files here to detect, scan with Microsoft Defender, sort, and open (same as right-click). Folders are ignored."
         };
 
         _list = new ListView
@@ -66,6 +76,13 @@ public sealed class MainForm : Form
         _list.Columns.Add("Type", 100);
         _list.Columns.Add("Verdict", 80);
         _list.Columns.Add("Destination / note", 300);
+
+        _sponsorSpot = new SponsorSpotControl
+        {
+            Dock = DockStyle.Bottom,
+            Height = 60,
+            Margin = new Padding(8)
+        };
 
         var bottom = new Panel
         {
@@ -117,21 +134,112 @@ public sealed class MainForm : Form
         bottom.Controls.Add(_convertButton);
         bottom.Controls.Add(_status);
 
+        // Dock order: later same-edge docks sit closer to the edge.
         Controls.Add(_list);
         Controls.Add(_hint);
+        Controls.Add(_sponsorSpot);
         Controls.Add(bottom);
+        Controls.Add(menu);
 
         // Child controls cover the client area; they must accept drops too.
         EnableFileDrop(this);
         EnableFileDrop(_hint);
         EnableFileDrop(_list);
+        EnableFileDrop(_sponsorSpot);
         EnableFileDrop(bottom);
         EnableFileDrop(_status);
         FormClosed += OnFormClosed;
+        Shown += OnShownLoadSponsor;
 
         if (watchDownloadsInitially || _embeddedWatcher is not null)
         {
             _watchCheck.Checked = _embeddedWatcher?.IsWatchingActive ?? watchDownloadsInitially;
+        }
+    }
+
+    private MenuStrip BuildMenuStrip()
+    {
+        var menu = new MenuStrip { Dock = DockStyle.Top };
+        var help = new ToolStripMenuItem("&Help");
+        help.DropDownItems.Add(new ToolStripMenuItem("&About…", null, (_, _) => ShowAbout()));
+        help.DropDownItems.Add(new ToolStripMenuItem("&Donate…", null, (_, _) => OpenDonate()));
+        menu.Items.Add(help);
+        return menu;
+    }
+
+    private void ShowAbout()
+    {
+        using var about = new AboutForm(() => _sponsorClient.ResolveDonateUrl());
+        about.ShowDialog(this);
+    }
+
+    private void OpenDonate() =>
+        SponsorConfigClient.OpenUrlInBrowser(_sponsorClient.ResolveDonateUrl());
+
+    private void OnSuccessfulOpenOrConvert()
+    {
+        _donatePrompts.RecordSuccessfulActionAndMaybePrompt(
+            owner: this,
+            getDonateUrl: () => _sponsorClient.ResolveDonateUrl(),
+            isScanning: false);
+    }
+
+    private async void OnShownLoadSponsor(object? sender, EventArgs e)
+    {
+        Shown -= OnShownLoadSponsor;
+        try
+        {
+            var config = await _sponsorClient.LoadConfigAsync(_lifetime.Token).ConfigureAwait(true);
+            if (_closing || IsDisposed)
+            {
+                return;
+            }
+
+            var spot = SponsorConfigParser.PickSpot(
+                config?.Spots ?? Array.Empty<SponsorSpot>(),
+                DateTimeOffset.UtcNow);
+
+            Image? image = null;
+            if (spot?.ImageUrl is not null)
+            {
+                var bytes = await _sponsorClient.LoadSpotImageAsync(spot, _lifetime.Token)
+                    .ConfigureAwait(true);
+                if (bytes is { Length: > 0 })
+                {
+                    try
+                    {
+                        // GDI+ keeps a reference to the stream; copy into an independent Bitmap
+                        // before disposing the MemoryStream.
+                        await using var ms = new MemoryStream(bytes);
+                        using var loaded = Image.FromStream(ms);
+                        image = new Bitmap(loaded);
+                    }
+                    catch
+                    {
+                        image = null;
+                    }
+                }
+            }
+
+            if (_closing || IsDisposed)
+            {
+                image?.Dispose();
+                return;
+            }
+
+            _sponsorSpot.Apply(spot, image);
+            image?.Dispose();
+        }
+        catch (OperationCanceledException)
+        {
+            // Form closed during load.
+        }
+        catch
+        {
+            if (!_closing && !IsDisposed)
+            {
+                _sponsorSpot.Apply(null, null);
+            }
         }
     }
 
@@ -432,19 +540,6 @@ public sealed class MainForm : Form
         RunOnUi(() =>
         {
             var name = Path.GetFileName(e.FilePath);
-            if (e.Result.ExitCode == SafeOpenFileProcessor.LicenseDeniedExitCode)
-            {
-                _lastNotifiedPath = null;
-                if (_ownedTray is not null)
-                {
-                    TrayBalloon.ShowLicenseRequired(_ownedTray, e.Result.Message);
-                }
-
-                AppendRow(name, "?", "License", e.Result.Message ?? "Subscription required.");
-                SetStatus(e.Result.Message ?? "Subscription required.");
-                return;
-            }
-
             _lastNotifiedPath = e.FilePath;
             var verdict = e.Verdict ?? OpenVerdict.Warn;
             if (_ownedTray is not null)
@@ -456,6 +551,7 @@ public sealed class MainForm : Form
             SetStatus($"Scanned download: {name} → {verdict}");
         });
     }
+
     private void AppendRow(string file, string type, string verdict, string destination)
     {
         RunOnUi(() =>
@@ -494,6 +590,8 @@ public sealed class MainForm : Form
         {
             StopOwnedWatcher();
         }
+
+        _sponsorClient.Dispose();
 
         // Do not dispose _queue here — an in-flight EnqueueFileAsync may still Release.
         _lifetime.Dispose();

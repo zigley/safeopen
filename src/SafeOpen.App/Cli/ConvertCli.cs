@@ -55,7 +55,6 @@ internal static class ConvertCli
                 keepMetadata,
                 options.ImageQuality,
                 owner: null,
-                promptForSubscription: true,
                 progress,
                 cancellationToken)
             .ConfigureAwait(false);

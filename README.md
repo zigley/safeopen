@@ -1,22 +1,22 @@
 # SafeOpen
 
-Personal Windows 10/11 tool that lets you open any file more safely:
+**Free and open source** (MIT) Windows 10/11 tool that lets you open downloads and other files more carefully:
 
 1. **Detect** — compare magic bytes to the extension (warn on mismatches such as an EXE renamed to `.pdf`)
-2. **Scan** — Windows Defender on that one file, then a VirusTotal hash lookup (hash only; never uploads the file)
+2. **Scan** — Microsoft Defender on that one file (on-device; files are never uploaded)
 3. **Warn** — flagged files need an explicit **Open anyway**
 4. **Route** — STL/3MF open in Bambu Studio when configured; everything else uses the shell default
 5. **Sort** — optional move into matching folders (never overwrite; undoable)
+6. **Convert** — images, PDF, mesh, and Word→PDF when helpers are available (same Defender scan gate)
 
-Personal tool for Zach’s own Windows machines. The VirusTotal API key and runtime data stay under `%AppData%\SafeOpen`, never in git.
+A Defender **Clean** verdict means Defender did not report a threat for that scan — it does **not** guarantee a file is harmless. Runtime data stays under `%AppData%\SafeOpen`, never in git.
+
+Optional **Donate** (PayPal) and a small **Sponsored / Affiliate** spot help support the project. Both are dismissible / optional; no accounts, no tracking SDKs. See [Privacy](https://zigley.github.io/safeopen/privacy.html).
 
 ## Download
 
-Get the latest Windows build from GitHub Releases:
-
-**https://github.com/zigley/safeopen/releases/latest**
-
-Download `SafeOpen-v*-win-x64.zip`, unzip it to a permanent folder such as `%LOCALAPPDATA%\Programs\SafeOpen`, then run `SafeOpen.exe --install`. See [docs/release-notes/v1.0.0.md](docs/release-notes/v1.0.0.md) for setup, SmartScreen notes, and uninstall steps. Verify the zip against `SHA256SUMS.txt` on the release.
+- **GitHub Releases** (zip): **https://github.com/zigley/safeopen/releases/latest** — download `SafeOpen-v*-win-x64.zip`, unzip to a permanent folder such as `%LOCALAPPDATA%\Programs\SafeOpen`, then run `SafeOpen.exe --install`. See [docs/release-notes/v1.0.0.md](docs/release-notes/v1.0.0.md). Verify against `SHA256SUMS.txt`.
+- **Microsoft Store** — free listing (same app; packaging identity placeholders in `Package.appxmanifest`).
 
 ## Status
 
@@ -26,7 +26,7 @@ Download `SafeOpen-v*-win-x64.zip`, unzip it to a permanent folder such as `%LOC
 |-----------|--------|
 | 1 | Scaffold |
 | 2 | Detect and route |
-| 3 | Scan (Defender + VirusTotal + DPAPI key store) |
+| 3 | Scan (Microsoft Defender on-device) |
 | 4 | Right-click menu, sorting, undo |
 | 5 | Drag-drop window and Downloads watcher |
 | 6 | Release (this tag) |
@@ -85,9 +85,6 @@ SafeOpen.exe --dry-run --scan C:\Users\You\Downloads\invoice.pdf
 # Open in place (skip sorting for this run)
 SafeOpen.exe --no-sort C:\Users\You\Downloads\invoice.pdf
 
-# Store a VirusTotal API key (hidden console input; DPAPI CurrentUser)
-SafeOpen.exe --set-vt-key
-
 # Right-click menu (per-user HKCU; no admin)
 SafeOpen.exe --install
 SafeOpen.exe --uninstall
@@ -106,9 +103,6 @@ SafeOpen.exe --autostart off
 # Print version
 SafeOpen.exe --version
 
-# Print Store subscription / trial / offline-grace state
-SafeOpen.exe --license-status
-
 # Convert (scans first; refuses if flagged). Output next to source unless --out is set.
 SafeOpen.exe --convert C:\Users\You\Downloads\photo.png --to jpg
 SafeOpen.exe --convert a.png --convert b.png --to pdf --out C:\Users\You\Desktop
@@ -121,7 +115,7 @@ SafeOpen.exe --convert C:\Users\You\Downloads\model.stl
 
 ## Convert
 
-Paid feature in packaged Store builds (same subscription/trial gate as scan/open/sort). Unpackaged zip builds stay ungated.
+Free for everyone (packaged Store and unpackaged zip). Scans with Defender first and refuses conversion when the file is flagged unless you confirm.
 
 | From | To |
 |------|----|
@@ -166,7 +160,6 @@ The watcher **never** auto-opens, auto-runs, or auto-moves anything. It only sca
 Other watcher details:
 
 - Capped in-memory dedupe so the same path is not scanned twice in one session.
-- VirusTotal free limit of **4 lookups per minute** is queued (scans are not dropped); **Defender still runs right away**.
 - Single instance via a named mutex — a second `--watch` exits cleanly.
 - Tray menu: **Open SafeOpen**, **Pause watching**, **Exit**.
 
@@ -236,17 +229,14 @@ Every successful move is appended to `%AppData%\SafeOpen\moves.log` as JSON line
 
 On a normal open (and on `--dry-run --scan`), SafeOpen:
 
-1. Computes a local **SHA-256** of the file.
-2. Runs **Windows Defender** via `MpCmdRun.exe -Scan -ScanType 3 -File <path> -DisableRemediation` (120s timeout). It prefers the newest `%ProgramData%\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe`, then `%ProgramFiles%\Windows Defender\MpCmdRun.exe`.
-3. Optionally looks up the hash on **VirusTotal** (`GET /api/v3/files/{sha256}` with `x-apikey`). **Only the hash is sent** — the file is never uploaded.
-4. Combines signals into a verdict:
-   - **Clean** — sort (if enabled) then open via the existing route
-   - **Warn** — suspicious VT hits, Defender could-not-scan, or a high-risk type mismatch; WinForms dialog with **Do not open** (default) and **Open anyway**
-   - **Block** — Defender threat or VT `malicious >= 1`; dialog shows reasons + SHA-256 but **never** offers open or sort
+1. Computes a local **SHA-256** of the file (for display and convert TOCTOU checks).
+2. Runs **Microsoft Defender** via `MpCmdRun.exe -Scan -ScanType 3 -File <path> -DisableRemediation` (120s timeout). It prefers the newest `%ProgramData%\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe`, then `%ProgramFiles%\Windows Defender\MpCmdRun.exe`. Files are **not** uploaded.
+3. Combines Defender + type-mismatch signals into a verdict:
+   - **Clean** — Defender reported no threat and no high-risk mismatch; sort (if enabled) then open via the existing route. This is **not** a promise the file is harmless.
+   - **Warn** — Defender could-not-scan, or a high-risk type mismatch; WinForms dialog with **Do not open** (default) and **Open anyway**
+   - **Block** — Defender threat; dialog shows reasons + SHA-256 but **never** offers open or sort
 
-Defender exit codes: `0` = clean, `2` = threat found, anything else (or a missing exe) = could not scan → **Warn**.
-
-VirusTotal `404` means the hash is unknown — treated as **no data** (not clean, not bad). Missing API key skips VT. `401` / `429` / network errors are handled without crashing.
+Defender exit codes: `0` = no threat reported, `2` = threat found, anything else (or a missing exe) = could not scan → **Warn**.
 
 ### Manual EICAR test (Windows only)
 
@@ -280,75 +270,27 @@ Top-level flag:
 
 Executables and scripts are never auto-opened or auto-sorted. If `rules.json` is missing or invalid JSON, SafeOpen reports the error and continues with built-in defaults (no crash). Older rules files that omit `autoSort` keep sorting enabled.
 
-## VirusTotal API key
+## Free, open source, and support
 
-Store your key with Windows DPAPI (CurrentUser):
+SafeOpen is **free for everyone** — every feature (including convert) works in both the Microsoft Store (free listing) and GitHub Releases builds. There is **no Store subscription**, trial gate, or paid unlock.
 
-```bash
-SafeOpen.exe --set-vt-key
-```
+Optional support (non-blocking):
 
-The key is written to `%AppData%\SafeOpen\vt.key` (encrypted). The prompt uses **hidden console input** — never pass the key on the command line, and never commit or log a real key.
+| Feature | Behavior |
+|---------|----------|
+| **Donate** | Help → Donate / About → Donate opens PayPal in the default browser. A small dismissible prompt may appear at most once every **10** successful opens/conversions (never on first run, never during a scan). **Don’t show again** is stored in `%AppData%\SafeOpen\settings.json`. |
+| **Sponsored / Affiliate spot** | Fixed ~320×60 box on the main window. Loads [`sponsor/spot.json`](sponsor/spot.json) from this repo (`https://raw.githubusercontent.com/zigley/safeopen/main/sponsor/spot.json`), caches the last good copy under `%AppData%\SafeOpen`, https-only, 5 s / 256 KB JSON / 1 MB image caps. Always shows the FTC disclosure label (`Sponsored` or `Affiliate link`). Hidden if offline or invalid. |
 
-Optional **dev/test override** (takes precedence over the stored key): set `VIRUSTOTAL_API_KEY` in the environment. See [`.env.example`](.env.example).
+### Owner: set PayPal and affiliate links
 
-Get a free key at: https://www.virustotal.com/gui/my-apikey
+1. **Fallback PayPal URL (code constant):** `src/SafeOpen.Core/Sponsorship/DonateUrls.cs` → `FallbackPayPalDonateUrl` (already set to the owner’s PayPal donate link).
+2. **Live remote config (preferred):** edit [`sponsor/spot.json`](sponsor/spot.json) on `main` — `donateUrl` matches the same PayPal link; replace each spot’s `text` / `imageUrl` / `linkUrl` / `label` (or the optional `spots` rotation list). Affiliate/sponsor example entries are clearly marked; replace them before relying on production traffic.
 
-### VirusTotal free public API limits
-
-- **4 lookups per minute**
-- **500 lookups per day**
-
-SafeOpen only sends the SHA-256 hash. Privacy: the file bytes never leave your machine for VirusTotal. The Downloads watcher queues VT lookups to respect the per-minute cap without dropping scans.
-
-## Pricing and subscription
-
-SafeOpen’s **Microsoft Store** build is **paid via a Store subscription add-on** (not Stripe). Billing, trials, and renewals go through the customer’s Microsoft account.
-
-| Item | Choice |
-|------|--------|
-| App listing | Free to install (features gated by add-on) |
-| Add-on type | **Subscription** (Durable subscription add-on) |
-| Billing period | **Monthly** |
-| Target price | **$2.50 / month** — Store price tiers use $0.10 steps from $0.99 (e.g. $2.39, **$2.49**, $2.59). **$2.50 is not a tier**; use the nearest tier **$2.49 USD** (confirm in Partner Center → view conversion table). See [Set and schedule pricing](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/add-on/schedule-pricing-changes) and [CLI price tier table](https://learn.microsoft.com/en-us/windows/apps/publish/msstore-dev-cli/commands). |
-| Free trial | Owner intent: **14 days**. Partner Center only offers **1 week** or **1 month** for subscription add-ons ([Enter add-on properties](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/add-on/enter-app-properties), [Enable subscription add-ons](https://learn.microsoft.com/en-us/windows/uwp/monetize/enable-subscription-add-ons-for-your-app)). **Recommend 1 month** so the trial covers at least 14 days. Trial length cannot be changed after the add-on is published. |
-
-### Partner Center steps (create the add-on)
-
-Do this in Partner Center after the app product exists (owner account — not automated in this repo):
-
-1. Open the **SafeOpen** app → **Add-ons** → **Create a new add-on**.
-2. **Product type:** **Subscription** ([enable subscription add-ons](https://learn.microsoft.com/en-us/windows/uwp/monetize/enable-subscription-add-ons-for-your-app)).
-3. Choose a **product ID** / Store ID you will paste into code (see below). Keep it stable.
-4. **Properties:** Subscription period **Monthly**; Free trial **1 month** (nearest available option to a 14-day trial); Content type typically **Electronic software download**.
-5. **Pricing and availability:** set base price to the **$2.49 USD** tier (or the Partner Center tier that maps to ~$2.49). Do **not** leave the default **Free** — subscription prices **cannot be raised** after publish ([price and availability](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/add-on/price-and-availability)).
-6. Complete store listing fields for the add-on and **submit / publish** the add-on.
-7. Copy the add-on’s **Store ID** and paste it into:
-   - `src/SafeOpen.App/Licensing/StoreSubscriptionIds.cs` → `MonthlySubscriptionStoreId`
-   - Document it in [`packaging/StoreIdentity.placeholders.md`](packaging/StoreIdentity.placeholders.md)
-
-Until that Store ID replaces `PLACEHOLDER_SAFEOPEN_SUB_MONTHLY`, packaged builds treat the subscription as missing (Subscribe UI) unless you set a fake license for testing.
-
-### Runtime gating
-
-- **Packaged (MSIX / Store):** scanning, opening, and sorting require an **Active** subscription or **Trial**. Right-click, drag-drop, and watcher entry points share the same gate. The Downloads watcher **never auto-opens** and skips scans when the license has lapsed (balloon: subscribe).
-- **Unpackaged zip:** ungated (local/dev build).
-- **Offline grace:** last known Active/Trial status is cached in `%AppData%\SafeOpen\license-cache.json` for **72 hours** if the Store cannot be queried. Documented in code as `LicensePolicy.OfflineGracePeriod`.
-- **APIs used:** `Windows.Services.Store.StoreContext` — `GetAppLicenseAsync` / `AddOnLicenses`, `GetAssociatedStoreProductsAsync` (`Durable`), `RequestPurchaseAsync`, with `WinRT.Interop.InitializeWithWindow` for desktop HWND ownership ([subscription sample](https://learn.microsoft.com/en-us/windows/uwp/monetize/enable-subscription-add-ons-for-your-app), [StoreContext desktop](https://learn.microsoft.com/en-us/windows/uwp/monetize/in-app-purchases-and-trials#using-the-storecontext-class-with-the-desktop-bridge), [InitializeWithWindow](https://learn.microsoft.com/en-us/windows/apps/develop/ui/display-ui-objects)).
-- **CLI:** `SafeOpen.exe --license-status` prints the evaluated state.
-- **Testing without Partner Center:** set `SAFEOPEN_FAKE_LICENSE` to `active`, `trial`, `expired`, or `offline` (see [`.env.example`](.env.example)). CI MSIX smoke uses `active` for `--license-status`.
-
-### Certification / Store risks
-
-- Subscription add-ons must be purchased **in-app** (not as a standalone Store listing product).
-- Customers need a valid payment instrument even to start a free trial; they can cancel during the trial.
-- Each customer can acquire a given subscription’s free trial **only once**.
-- Justify `runFullTrust` on the app submission; keep privacy policy URL current if personal data is collected.
-- Placeholder Store IDs / test-signed MSIX packages must not be submitted as production Store packages.
+Rules enforced in code: https URLs only, size/time caps, fail silent / hide spot, open links in the default browser only, no tracking SDKs or cookies from SafeOpen.
 
 ## Microsoft Store / MSIX packaging
 
-SafeOpen can ship as a full-trust packaged desktop app (MSIX) without dropping core features. The unpackaged zip release path is unchanged.
+SafeOpen ships as a **free** full-trust packaged desktop app (MSIX) on the Microsoft Store and as an unpackaged zip on GitHub Releases.
 
 | Piece | Location |
 |-------|----------|
@@ -365,7 +307,7 @@ Local MSIX build (Windows + VS C++ build tools + Windows SDK):
 ./packaging/smoke-test-msix.ps1 -MsixPath artifacts/msix/SafeOpen.msix
 ```
 
-CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated in the job (never committed), installs it with `Add-AppxPackage`, smoke-tests `--version` via the app execution alias, checks startup-task + context-menu manifest registrations, runs `--license-status` with `SAFEOPEN_FAKE_LICENSE=active`, and uploads artifact **`SafeOpen-msix`**.
+CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated in the job (never committed), installs it with `Add-AppxPackage`, smoke-tests `--version` via the app execution alias, checks startup-task + context-menu manifest registrations, and uploads artifact **`SafeOpen-msix`**.
 
 ### Partner Center (owner steps; not automated here)
 
@@ -375,12 +317,12 @@ CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated 
    - `Package/Identity/Name` → `Identity/@Name`
    - `Package/Identity/Publisher` → `Identity/@Publisher` (`CN={GUID}`)
    - `Package/Properties/PublisherDisplayName` → `PublisherDisplayName`
-4. On submission, justify the restricted capability **`runFullTrust`** (Desktop Bridge / full-trust WinForms desktop app that launches Defender and default apps). Create the monthly subscription add-on as described under **Pricing and subscription** above (payments are Store-managed add-on billing, not a third-party processor).
+4. Price the listing as **Free**. On submission, justify the restricted capability **`runFullTrust`** (Desktop Bridge / full-trust WinForms desktop app that launches Defender and default apps). Set the listing privacy policy URL to `https://zigley.github.io/safeopen/privacy.html`. No subscription add-ons.
 
 ### Runtime notes when packaged
 
 - HKCU shell / Run writes are **not** used; context menu and autostart come from the manifest.
-- `%AppData%\SafeOpen` (`vt.key`, `moves.log`, `rules.json`, `license-cache.json`) is subject to MSIX AppData virtualization (private per-user/per-app copy for new files). Fine for app-private data; cleaned on uninstall.
+- `%AppData%\SafeOpen` (`moves.log`, `rules.json`, `settings.json`, sponsor cache) is subject to MSIX AppData virtualization (private per-user/per-app copy for new files). Fine for app-private data; cleaned on uninstall. A legacy `vt.key` from older builds is deleted on startup if present.
 - Full-trust (`mediumIL`) can still `Process.Start` `MpCmdRun.exe` and other apps (Bambu Studio / shell default).
 
 ## Layout
@@ -388,8 +330,10 @@ CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated 
 ```
 SafeOpen.sln
 Directory.Build.props
+LICENSE                      # MIT — Copyright (c) 2026 Zach Higley
+sponsor/spot.json            # Remote donate + sponsored/affiliate spot config (examples)
 src/
-  SafeOpen.Core/             # Detection, rules, routing, sorting, undo, packaging switches (testable on Linux)
+  SafeOpen.Core/             # Detection, rules, routing, sorting, undo, sponsorship (testable on Linux)
   SafeOpen.App/              # WinForms + CLI + tray watcher + Defender + Registry + StartupTask
   SafeOpen.ShellExtension/   # Native IExplorerCommand DLL for packaged context menus
 packaging/                   # Package.appxmanifest, MSIX build + smoke scripts
@@ -398,11 +342,24 @@ tests/
 .github/workflows/
   ci.yml                     # windows-latest: build/test/publish exe + MSIX artifact
   release.yml                # tag v*.*.*: test, publish zip + SHA256, GitHub Release
+  pages.yml                  # deploy docs/ to GitHub Pages
 docs/release-notes/          # Release body markdown (e.g. v1.0.0.md)
+docs/privacy.html            # Privacy policy (GitHub Pages)
 ```
 
-## License / privacy
+## Privacy policy (Store listing)
+
+Static policy: [`docs/privacy.html`](docs/privacy.html).
+
+**Expected GitHub Pages URL (for Partner Center):**  
+`https://zigley.github.io/safeopen/privacy.html`
+
+CI deploys `/docs` via [`.github/workflows/pages.yml`](.github/workflows/pages.yml). Enable Pages once under **Settings → Pages → Source: GitHub Actions** if the workflow cannot create the environment by itself.
+
+SafeOpen is free and open source. It processes files locally, uploads no scanned files, uses Microsoft Defender on-device, may fetch a small JSON/image for the optional sponsor spot and donate URL from this GitHub repo (no tracking, no cookies, no personal data sent), and does not include app analytics. Contact: [GitHub issues](https://github.com/zigley/safeopen/issues).
+
+## License
 
 MIT License. Copyright (c) 2026 Zach Higley. See [LICENSE](LICENSE).
 
-Personal-use tool. Keep API keys and `%AppData%\SafeOpen` data off git. This repository is **public** — never commit secrets or personal info. VirusTotal receives **only** the file hash when a key is configured.
+This repository is **public** — never commit secrets or personal info. Keep `%AppData%\SafeOpen` data off git. Contributions welcome via pull request.

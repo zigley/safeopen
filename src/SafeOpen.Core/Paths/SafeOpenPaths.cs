@@ -9,19 +9,37 @@ public static class SafeOpenPaths
     public const string AppFolderName = "SafeOpen";
     public const string RulesFileName = "rules.json";
     public const string MoveLogFileName = "moves.log";
-    public const string ApiKeyFileName = "vt.key";
 
     /// <summary>
-    /// Cached Store subscription status for offline grace (see <c>LicensePolicy.OfflineGracePeriod</c>).
+    /// Retired VirusTotal DPAPI key file. Deleted on startup when present; no longer read or written.
     /// </summary>
-    public const string LicenseCacheFileName = "license-cache.json";
+    public const string LegacyVirusTotalApiKeyFileName = "vt.key";
+
+    /// <summary>
+    /// Persisted donate-prompt cadence settings (dont-show-again, action counts).
+    /// </summary>
+    public const string DonateSettingsFileName = "donate-settings.json";
+
+    /// <summary>
+    /// Cached remote sponsor/spot.json payload for offline fallback.
+    /// </summary>
+    public const string SponsorConfigCacheFileName = "sponsor-spot-cache.json";
+
+    /// <summary>
+    /// Cached sponsor spot image bytes for offline display.
+    /// </summary>
+    public const string SponsorImageCacheFileName = "sponsor-spot-image.bin";
+
+    /// <summary>
+    /// Sidecar file storing the https image URL that <see cref="SponsorImageCacheFileName"/> belongs to.
+    /// </summary>
+    public const string SponsorImageCacheUrlFileName = "sponsor-spot-image.url";
 
     /// <summary>
     /// Relative HKCU path for the per-user "Safe Open" shell verb (no admin required).
     /// Full path: HKCU\Software\Classes\*\shell\SafeOpen
     /// </summary>
     public const string ContextMenuShellKey = @"Software\Classes\*\shell\SafeOpen";
-
     public const string ContextMenuCommandKey = @"Software\Classes\*\shell\SafeOpen\command";
 
     public const string ContextMenuVerbLabel = "Safe Open";

@@ -31,10 +31,6 @@ public sealed class SlidingWindowRateLimiter
         _clock = clock ?? Time.SystemClock.Instance;
     }
 
-    /// <summary>VirusTotal free public API: 4 lookups per minute.</summary>
-    public static SlidingWindowRateLimiter ForVirusTotalFreeTier(IClock? clock = null) =>
-        new(maxPerWindow: 4, window: TimeSpan.FromMinutes(1), clock);
-
     public int MaxPerWindow => _maxPerWindow;
 
     public TimeSpan Window => _window;

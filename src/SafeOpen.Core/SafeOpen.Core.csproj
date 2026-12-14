@@ -11,7 +11,6 @@
     <!-- x64 package (not AnyCPU): smaller restore graph; publish still filters to win-x64 only. -->
     <PackageReference Include="Magick.NET-Q8-x64" Version="15.1.2" />
     <PackageReference Include="PDFtoImage" Version="4.1.1" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup>

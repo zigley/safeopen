@@ -1,6 +1,8 @@
 # Third-party notices
 
-SafeOpen conversion depends on the following open-source components. Full Magick.NET / ImageMagick delegate notices are redistributed from the Magick.NET-Q8-x64 package `Notice.txt`.
+SafeOpen is free and open source under the [MIT License](LICENSE) (Copyright (c) 2026 Zach Higley).
+
+Conversion depends on the following open-source components. Full Magick.NET / ImageMagick delegate notices are redistributed from the Magick.NET-Q8-x64 package `Notice.txt`.
 
 ## Magick.NET / ImageMagick
 

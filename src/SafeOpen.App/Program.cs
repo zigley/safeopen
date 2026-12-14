@@ -1,6 +1,7 @@
 using SafeOpen.App.Cli;
 using SafeOpen.App.Packaging;
 using SafeOpen.App.Watching;
+using SafeOpen.Core.Legacy;
 using SafeOpen.Core.Packaging;
 
 namespace SafeOpen.App;
@@ -10,6 +11,9 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Safer than ignoring leftovers: delete our own retired VT key file if present.
+        LegacyVirusTotalKeyCleanup.TryDeleteLegacyKeyFile();
+
         // Packaged startupTask launches SafeOpen.exe with no argv; route to the watcher.
         if (args.Length == 0
             && PackageEnvironment.Instance.IsPackaged
