@@ -96,4 +96,22 @@ public sealed class DonatePromptPolicyTests
         DonatePromptPolicy.RecordSuccessfulAction(settings);
         Assert.Equal(2, settings.SuccessfulActionCount);
     }
+
+    [Fact]
+    public void MarkPromptShown_claims_slot_so_batch_successes_do_not_reprompt()
+    {
+        var settings = new DonatePromptSettings();
+        for (var i = 0; i < 10; i++)
+        {
+            DonatePromptPolicy.RecordSuccessfulAction(settings);
+        }
+
+        Assert.True(DonatePromptPolicy.ShouldShowPrompt(settings, isScanning: false));
+        DonatePromptPolicy.MarkPromptShown(settings);
+
+        // Additional successes that finish while a modal prompt is open must not re-qualify.
+        DonatePromptPolicy.RecordSuccessfulAction(settings);
+        DonatePromptPolicy.RecordSuccessfulAction(settings);
+        Assert.False(DonatePromptPolicy.ShouldShowPrompt(settings, isScanning: false));
+    }
 }

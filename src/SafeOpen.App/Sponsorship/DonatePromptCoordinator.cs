@@ -31,8 +31,15 @@ internal sealed class DonatePromptCoordinator
             lock (_gate)
             {
                 DonatePromptPolicy.RecordSuccessfulAction(_settings);
-                _store.Save(_settings);
                 shouldShow = DonatePromptPolicy.ShouldShowPrompt(_settings, isScanning);
+                if (shouldShow)
+                {
+                    // Claim the cadence slot before ShowDialog pumps the UI queue, so later
+                    // files finishing in the same batch cannot queue another prompt.
+                    DonatePromptPolicy.MarkPromptShown(_settings);
+                }
+
+                _store.Save(_settings);
             }
 
             if (!shouldShow)
@@ -48,14 +55,14 @@ internal sealed class DonatePromptCoordinator
                     using var dialog = new DonatePromptDialog(donateUrl);
                     dialog.ShowDialog(owner);
 
+                    if (!dialog.DontShowAgainChecked)
+                    {
+                        return;
+                    }
+
                     lock (_gate)
                     {
-                        if (dialog.DontShowAgainChecked)
-                        {
-                            _settings.DontShowAgain = true;
-                        }
-
-                        DonatePromptPolicy.MarkPromptShown(_settings);
+                        _settings.DontShowAgain = true;
                         _store.Save(_settings);
                     }
                 }

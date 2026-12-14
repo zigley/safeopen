@@ -77,7 +77,7 @@ public static class SponsorConfigParser
     private static SponsorConfigParseResult ParseObject(JsonElement root)
     {
         string? donateUrl = null;
-        if (root.TryGetProperty("donateUrl", out var donateElement))
+        if (TryGetPropertyIgnoreCase(root, "donateUrl", out var donateElement))
         {
             if (donateElement.ValueKind is JsonValueKind.Null)
             {
@@ -103,7 +103,7 @@ public static class SponsorConfigParser
         }
 
         var spots = new List<SponsorSpot>();
-        if (root.TryGetProperty("spots", out var spotsElement))
+        if (TryGetPropertyIgnoreCase(root, "spots", out var spotsElement))
         {
             if (spotsElement.ValueKind is JsonValueKind.Null)
             {
@@ -151,10 +151,30 @@ public static class SponsorConfigParser
     }
 
     private static bool LooksLikeSpot(JsonElement root) =>
-        root.TryGetProperty("linkUrl", out _)
-        || root.TryGetProperty("text", out _)
-        || root.TryGetProperty("imageUrl", out _)
-        || root.TryGetProperty("label", out _);
+        TryGetPropertyIgnoreCase(root, "linkUrl", out _)
+        || TryGetPropertyIgnoreCase(root, "text", out _)
+        || TryGetPropertyIgnoreCase(root, "imageUrl", out _)
+        || TryGetPropertyIgnoreCase(root, "label", out _);
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.TryGetProperty(name, out value))
+        {
+            return true;
+        }
+
+        foreach (var property in element.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
 
     private static SpotParseResult ParseSpot(JsonElement element, string path)
     {
@@ -163,22 +183,22 @@ public static class SponsorConfigParser
             return SpotParseResult.Fail($"{path} must be an object.");
         }
 
-        if (!TryReadOptionalString(element, "text", path, out var text, out var textError))
+        if (!TryReadOptionalStringIgnoreCase(element, "text", path, out var text, out var textError))
         {
             return SpotParseResult.Fail(textError!);
         }
 
-        if (!TryReadOptionalString(element, "imageUrl", path, out var imageUrl, out var imageUrlError))
+        if (!TryReadOptionalStringIgnoreCase(element, "imageUrl", path, out var imageUrl, out var imageUrlError))
         {
             return SpotParseResult.Fail(imageUrlError!);
         }
 
-        if (!TryReadOptionalString(element, "linkUrl", path, out var linkUrl, out var linkUrlTypeError))
+        if (!TryReadOptionalStringIgnoreCase(element, "linkUrl", path, out var linkUrl, out var linkUrlTypeError))
         {
             return SpotParseResult.Fail(linkUrlTypeError!);
         }
 
-        if (!TryReadOptionalString(element, "label", path, out var labelRaw, out var labelTypeError))
+        if (!TryReadOptionalStringIgnoreCase(element, "label", path, out var labelRaw, out var labelTypeError))
         {
             return SpotParseResult.Fail(labelTypeError!);
         }
@@ -220,7 +240,7 @@ public static class SponsorConfigParser
         });
     }
 
-    private static bool TryReadOptionalString(
+    private static bool TryReadOptionalStringIgnoreCase(
         JsonElement element,
         string name,
         string path,
@@ -230,7 +250,7 @@ public static class SponsorConfigParser
         value = null;
         error = null;
 
-        if (!element.TryGetProperty(name, out var property))
+        if (!TryGetPropertyIgnoreCase(element, name, out var property))
         {
             return true;
         }

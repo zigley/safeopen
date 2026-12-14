@@ -82,8 +82,9 @@ internal sealed class SponsorSpotControl : UserControl
 
         if (image is not null)
         {
+            // Copy into a Bitmap so we never keep a GDI+ image bound to a disposed stream.
             var previous = _image.Image;
-            _image.Image = (Image)image.Clone();
+            _image.Image = new Bitmap(image);
             previous?.Dispose();
             _image.Visible = true;
             _text.Width = 250;
