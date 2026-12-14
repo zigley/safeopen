@@ -52,7 +52,7 @@ public sealed class MainForm : Form
             Dock = DockStyle.Top,
             Height = 48,
             TextAlign = ContentAlignment.MiddleCenter,
-            Text = "Drop files here to detect, scan, sort, and open (same as right-click). Folders are ignored."
+            Text = "Drop files here to detect, scan with Microsoft Defender, sort, and open (same as right-click). Folders are ignored."
         };
 
         _list = new ListView

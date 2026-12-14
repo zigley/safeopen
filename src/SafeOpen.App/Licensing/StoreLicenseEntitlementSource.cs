@@ -5,7 +5,7 @@ using Windows.Services.Store;
 namespace SafeOpen.App.Licensing;
 
 /// <summary>
-/// Reads subscription add-on status via <see cref="StoreContext.GetAppLicenseAsync"/>
+/// Reads monthly/yearly subscription add-on status via <see cref="StoreContext.GetAppLicenseAsync"/>
 /// and optionally classifies trial vs paid using associated durable product SKUs.
 /// </summary>
 /// <remarks>
@@ -16,18 +16,16 @@ namespace SafeOpen.App.Licensing;
 internal sealed class StoreLicenseEntitlementSource : ILicenseEntitlementSource
 {
     private readonly IClock _clock;
-    private readonly string _subscriptionStoreId;
+    private readonly IReadOnlyList<string> _subscriptionStoreIds;
     private readonly Func<StoreContext> _contextFactory;
 
     public StoreLicenseEntitlementSource(
         IClock clock,
-        string? subscriptionStoreId = null,
+        IReadOnlyList<string>? subscriptionStoreIds = null,
         Func<StoreContext>? contextFactory = null)
     {
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-        _subscriptionStoreId = string.IsNullOrWhiteSpace(subscriptionStoreId)
-            ? StoreSubscriptionIds.MonthlySubscriptionStoreId
-            : subscriptionStoreId;
+        _subscriptionStoreIds = subscriptionStoreIds ?? StoreSubscriptionIds.AllSubscriptionStoreIds;
         _contextFactory = contextFactory ?? StoreContext.GetDefault;
     }
 
@@ -38,9 +36,9 @@ internal sealed class StoreLicenseEntitlementSource : ILicenseEntitlementSource
         cancellationToken.ThrowIfCancellationRequested();
         var now = _clock.UtcNow;
 
-        if (_subscriptionStoreId.StartsWith("PLACEHOLDER_", StringComparison.Ordinal))
+        if (_subscriptionStoreIds.All(LicensePolicy.IsPlaceholderStoreId))
         {
-            // No real Partner Center add-on yet — treat as no entitlement (not a Store error)
+            // No real Partner Center add-ons yet — treat as no entitlement (not a Store error)
             // so developers see the Subscribe gate without a confusing ExtendedError.
             return LicenseEntitlement.None(now);
         }
@@ -51,23 +49,26 @@ internal sealed class StoreLicenseEntitlementSource : ILicenseEntitlementSource
             var appLicense = await context.GetAppLicenseAsync().AsTask(cancellationToken)
                 .ConfigureAwait(false);
 
+            LicenseEntitlement? inactiveMatch = null;
+
             foreach (var pair in appLicense.AddOnLicenses)
             {
                 var license = pair.Value;
-                if (!license.SkuStoreId.StartsWith(_subscriptionStoreId, StringComparison.OrdinalIgnoreCase))
+                if (!MatchesConfiguredAddOn(license.SkuStoreId))
                 {
                     continue;
                 }
 
                 if (!license.IsActive)
                 {
-                    return new LicenseEntitlement(
+                    inactiveMatch ??= new LicenseEntitlement(
                         Kind: LicenseKind.None,
                         IsActive: false,
                         ExpirationUtc: ToUtc(license.ExpirationDate),
                         SkuStoreId: license.SkuStoreId,
                         QueriedAtUtc: now,
                         QuerySucceeded: true);
+                    continue;
                 }
 
                 var kind = await ClassifyKindAsync(context, license.SkuStoreId, cancellationToken)
@@ -82,7 +83,7 @@ internal sealed class StoreLicenseEntitlementSource : ILicenseEntitlementSource
                     QuerySucceeded: true);
             }
 
-            return LicenseEntitlement.None(now);
+            return inactiveMatch ?? LicenseEntitlement.None(now);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -90,21 +91,77 @@ internal sealed class StoreLicenseEntitlementSource : ILicenseEntitlementSource
         }
     }
 
-    public async Task<LicensePurchaseResult> RequestPurchaseAsync(
-        IntPtr ownerWindowHandle,
+    public async Task<IReadOnlyList<SubscriptionPlanOffer>> GetPlanOffersAsync(
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (_subscriptionStoreId.StartsWith("PLACEHOLDER_", StringComparison.Ordinal))
+        var fallback = SubscriptionPlanCatalog.FallbackOffers(
+            StoreSubscriptionIds.MonthlySubscriptionStoreId,
+            StoreSubscriptionIds.YearlySubscriptionStoreId);
+
+        if (_subscriptionStoreIds.All(LicensePolicy.IsPlaceholderStoreId))
+        {
+            return fallback;
+        }
+
+        try
+        {
+            var context = _contextFactory();
+            var query = await context.GetAssociatedStoreProductsAsync(new[] { "Durable" })
+                .AsTask(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (query.ExtendedError is not null || query.Products is null || query.Products.Count == 0)
+            {
+                return fallback;
+            }
+
+            var offers = new List<SubscriptionPlanOffer>(fallback.Count);
+            foreach (var plan in fallback)
+            {
+                var price = FindFormattedPrice(query.Products, plan.StoreId);
+                offers.Add(plan with
+                {
+                    PriceLabel = string.IsNullOrWhiteSpace(price) ? plan.PriceLabel : price!
+                });
+            }
+
+            return offers;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return fallback;
+        }
+    }
+
+    public async Task<LicensePurchaseResult> RequestPurchaseAsync(
+        IntPtr ownerWindowHandle,
+        string subscriptionStoreId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionStoreId);
+
+        if (LicensePolicy.IsPlaceholderStoreId(subscriptionStoreId))
         {
             return new LicensePurchaseResult(
                 Succeeded: false,
                 AlreadyOwned: false,
                 CancelledByUser: false,
                 Message:
-                "Subscription Store ID is still a PLACEHOLDER. Create the add-on in Partner Center "
-                + "and paste the Store ID into StoreSubscriptionIds / StoreIdentity.placeholders.md.");
+                "Subscription Store ID is still a PLACEHOLDER. Create the monthly and yearly add-ons in Partner Center "
+                + "and paste the Store IDs into StoreSubscriptionIds / StoreIdentity.placeholders.md.");
+        }
+
+        if (!_subscriptionStoreIds.Any(id =>
+                string.Equals(id, subscriptionStoreId, StringComparison.OrdinalIgnoreCase)))
+        {
+            return new LicensePurchaseResult(
+                Succeeded: false,
+                AlreadyOwned: false,
+                CancelledByUser: false,
+                Message: $"Unknown subscription Store ID: {subscriptionStoreId}");
         }
 
         if (ownerWindowHandle == IntPtr.Zero)
@@ -124,7 +181,7 @@ internal sealed class StoreLicenseEntitlementSource : ILicenseEntitlementSource
             // https://learn.microsoft.com/en-us/windows/apps/develop/ui/display-ui-objects
             WinRT.Interop.InitializeWithWindow.Initialize(context, ownerWindowHandle);
 
-            var result = await context.RequestPurchaseAsync(_subscriptionStoreId)
+            var result = await context.RequestPurchaseAsync(subscriptionStoreId)
                 .AsTask(cancellationToken)
                 .ConfigureAwait(false);
 
@@ -172,6 +229,11 @@ internal sealed class StoreLicenseEntitlementSource : ILicenseEntitlementSource
         }
     }
 
+    private bool MatchesConfiguredAddOn(string skuStoreId) =>
+        _subscriptionStoreIds.Any(id =>
+            !LicensePolicy.IsPlaceholderStoreId(id)
+            && skuStoreId.StartsWith(id, StringComparison.OrdinalIgnoreCase));
+
     private async Task<LicenseKind> ClassifyKindAsync(
         StoreContext context,
         string skuStoreId,
@@ -193,8 +255,9 @@ internal sealed class StoreLicenseEntitlementSource : ILicenseEntitlementSource
             foreach (var item in query.Products)
             {
                 var product = item.Value;
-                if (!string.Equals(product.StoreId, _subscriptionStoreId, StringComparison.OrdinalIgnoreCase)
-                    && !skuStoreId.StartsWith(product.StoreId, StringComparison.OrdinalIgnoreCase))
+                if (!_subscriptionStoreIds.Any(id =>
+                        string.Equals(product.StoreId, id, StringComparison.OrdinalIgnoreCase)
+                        || skuStoreId.StartsWith(product.StoreId, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
                 }
@@ -208,7 +271,8 @@ internal sealed class StoreLicenseEntitlementSource : ILicenseEntitlementSource
                     }
 
                     // StoreSku.IsTrial identifies the free-trial SKU when present.
-                    return sku.IsTrial ? LicenseKind.Trial : LicenseKind.Subscription;                }
+                    return sku.IsTrial ? LicenseKind.Trial : LicenseKind.Subscription;
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -217,6 +281,25 @@ internal sealed class StoreLicenseEntitlementSource : ILicenseEntitlementSource
         }
 
         return LicenseKind.Subscription;
+    }
+
+    private static string? FindFormattedPrice(
+        IReadOnlyDictionary<string, StoreProduct> products,
+        string storeId)
+    {
+        foreach (var item in products)
+        {
+            var product = item.Value;
+            if (!string.Equals(product.StoreId, storeId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var price = product.Price?.FormattedPrice;
+            return string.IsNullOrWhiteSpace(price) ? null : price.Trim();
+        }
+
+        return null;
     }
 
     private static DateTimeOffset? ToUtc(DateTimeOffset value)

@@ -14,12 +14,20 @@ public interface ILicenseService
     Task<LicenseEvaluation> EvaluateAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Request purchase / trial acquisition for the subscription add-on.
+    /// Lists monthly/yearly plan offers (Store prices when available, else fallbacks).
+    /// </summary>
+    Task<IReadOnlyList<SubscriptionPlanOffer>> GetPlanOffersAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Request purchase / trial acquisition for a specific subscription add-on Store ID.
     /// Desktop hosts must initialize StoreContext with the owner HWND first.
     /// </summary>
     /// <param name="ownerWindowHandle">HWND for modal Store UI (WinForms Handle).</param>
+    /// <param name="subscriptionStoreId">Monthly or yearly add-on Store ID.</param>
     Task<LicensePurchaseResult> RequestPurchaseAsync(
         IntPtr ownerWindowHandle,
+        string subscriptionStoreId,
         CancellationToken cancellationToken = default);
 }
 

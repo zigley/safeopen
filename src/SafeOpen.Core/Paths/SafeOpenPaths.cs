@@ -9,7 +9,11 @@ public static class SafeOpenPaths
     public const string AppFolderName = "SafeOpen";
     public const string RulesFileName = "rules.json";
     public const string MoveLogFileName = "moves.log";
-    public const string ApiKeyFileName = "vt.key";
+
+    /// <summary>
+    /// Retired VirusTotal DPAPI key file. Deleted on startup when present; no longer read or written.
+    /// </summary>
+    public const string LegacyVirusTotalApiKeyFileName = "vt.key";
 
     /// <summary>
     /// Cached Store subscription status for offline grace (see <c>LicensePolicy.OfflineGracePeriod</c>).

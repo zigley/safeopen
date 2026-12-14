@@ -26,13 +26,27 @@ internal sealed class FakeLicenseEntitlementSource : ILicenseEntitlementSource
         var now = _clock.UtcNow;
 
         if (_mode.Equals("active", StringComparison.OrdinalIgnoreCase)
-            || _mode.Equals("subscription", StringComparison.OrdinalIgnoreCase))
+            || _mode.Equals("subscription", StringComparison.OrdinalIgnoreCase)
+            || _mode.Equals("monthly", StringComparison.OrdinalIgnoreCase))
         {
             return Task.FromResult(new LicenseEntitlement(
                 Kind: LicenseKind.Subscription,
                 IsActive: true,
                 ExpirationUtc: now.AddDays(30),
                 SkuStoreId: StoreSubscriptionIds.MonthlySubscriptionStoreId + ".subscription",
+                QueriedAtUtc: now,
+                QuerySucceeded: true));
+        }
+
+        if (_mode.Equals("yearly", StringComparison.OrdinalIgnoreCase)
+            || _mode.Equals("active-yearly", StringComparison.OrdinalIgnoreCase)
+            || _mode.Equals("annual", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new LicenseEntitlement(
+                Kind: LicenseKind.Subscription,
+                IsActive: true,
+                ExpirationUtc: now.AddDays(365),
+                SkuStoreId: StoreSubscriptionIds.YearlySubscriptionStoreId + ".subscription",
                 QueriedAtUtc: now,
                 QuerySucceeded: true));
         }
@@ -63,7 +77,7 @@ internal sealed class FakeLicenseEntitlementSource : ILicenseEntitlementSource
         return Task.FromResult(LicenseEntitlement.Failed(
             now,
             $"Unknown {LicensePolicy.FakeLicenseEnvironmentVariable} value '{_mode}'. "
-            + "Use active, trial, expired, or offline."));
+            + "Use active, yearly, trial, expired, or offline."));
     }
 
     /// <summary>

@@ -8,8 +8,6 @@ using SafeOpen.Core.Hashing;
 using SafeOpen.Core.Licensing;
 using SafeOpen.Core.Models;
 using SafeOpen.Core.Scanning;
-using SafeOpen.Core.Security;
-using SafeOpen.Core.VirusTotal;
 
 namespace SafeOpen.App.Conversion;
 
@@ -20,25 +18,18 @@ internal sealed class ConversionPipeline
 {
     private readonly ILicenseService _license;
     private readonly IFileHasher _hasher;
-    private readonly IApiKeyStore _keyStore;
     private readonly IDefenderScanner _defender;
-    private readonly Func<IVirusTotalClient> _virusTotalFactory;
     private readonly ConversionService _conversion;
 
     public ConversionPipeline(
         ILicenseService? license = null,
         IFileHasher? hasher = null,
-        IApiKeyStore? keyStore = null,
         IDefenderScanner? defender = null,
-        Func<IVirusTotalClient>? virusTotalFactory = null,
         ConversionService? conversion = null)
     {
         _license = license ?? LicenseServices.Current;
         _hasher = hasher ?? new Sha256FileHasher();
-        _keyStore = keyStore ?? new DpapiApiKeyStore();
         _defender = defender ?? new DefenderScanner();
-        _virusTotalFactory = virusTotalFactory
-                             ?? (() => VirusTotalClient.Create(_keyStore.GetVirusTotalApiKeyAsync));
         _conversion = conversion ?? new ConversionService(hasher: _hasher);
     }
 
@@ -149,20 +140,9 @@ internal sealed class ConversionPipeline
         bool isHighRiskMismatch,
         CancellationToken cancellationToken)
     {
-        var inner = _virusTotalFactory();
-        try
-        {
-            var scanner = new FileScanner(_hasher, _defender, inner);
-            return await scanner.ScanAsync(filePath, isHighRiskMismatch, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            if (inner is IDisposable disposable)
-            {
-                disposable.Dispose();
-            }
-        }
+        var scanner = new FileScanner(_hasher, _defender);
+        return await scanner.ScanAsync(filePath, isHighRiskMismatch, cancellationToken)
+            .ConfigureAwait(false);
     }
 }
 

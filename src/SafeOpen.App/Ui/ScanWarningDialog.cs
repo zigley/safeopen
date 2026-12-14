@@ -23,6 +23,7 @@ internal static class ScanWarningDialog
         var text =
             $"""
             Verdict: {scan.Verdict}
+            (Scanned by Microsoft Defender on this device. Clean does not mean guaranteed harmless.)
 
             Reasons:
             {reasons}
