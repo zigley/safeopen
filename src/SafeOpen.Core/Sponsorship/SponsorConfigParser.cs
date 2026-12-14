@@ -300,7 +300,13 @@ public static class SponsorConfigParser
             return true;
         }
 
-        error = "label must be \"Sponsored\" or \"Affiliate link\".";
+        if (string.Equals(trimmed, "From the developer", StringComparison.OrdinalIgnoreCase))
+        {
+            label = "From the developer";
+            return true;
+        }
+
+        error = "label must be \"Sponsored\", \"Affiliate link\", or \"From the developer\".";
         return false;
     }
 

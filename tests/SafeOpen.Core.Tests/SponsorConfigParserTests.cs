@@ -133,6 +133,28 @@ public sealed class SponsorConfigParserTests
     }
 
     [Fact]
+    public void Accepts_from_the_developer_label()
+    {
+        const string json = """
+            {
+              "spots": [
+                {
+                  "text": "Developer shop",
+                  "linkUrl": "https://www.etsy.com/shop/example",
+                  "label": "from the developer"
+                }
+              ]
+            }
+            """;
+
+        var result = SponsorConfigParser.Parse(json);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Single(result.Config!.Spots);
+        Assert.Equal("From the developer", result.Config.Spots[0].Label);
+    }
+
+    [Fact]
     public void PickSpot_returns_null_when_empty()
     {
         Assert.Null(SponsorConfigParser.PickSpot(Array.Empty<SponsorSpot>(), DateTimeOffset.UtcNow));
@@ -186,11 +208,17 @@ public sealed class SponsorConfigParserTests
         Assert.True(File.Exists(path), $"Expected fixture at {path}");
 
         var json = File.ReadAllText(path);
+        Assert.DoesNotContain("EXAMPLE", json, StringComparison.Ordinal);
+
         var result = SponsorConfigParser.Parse(json);
 
         Assert.True(result.Success, result.Error);
-        Assert.Equal(2, result.Config!.Spots.Count);
-        Assert.Equal(DonateUrls.FallbackPayPalDonateUrl, result.Config.DonateUrl);
+        Assert.Equal(DonateUrls.FallbackPayPalDonateUrl, result.Config!.DonateUrl);
+        Assert.Single(result.Config.Spots);
+        Assert.DoesNotContain("EXAMPLE", result.Config.Spots[0].Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("From the developer", result.Config.Spots[0].Label);
+        Assert.Equal("https://www.etsy.com/shop/acultcreations", result.Config.Spots[0].LinkUrl);
+        Assert.Null(result.Config.Spots[0].ImageUrl);
     }
 
     [Fact]

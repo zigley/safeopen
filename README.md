@@ -11,7 +11,7 @@
 
 A Defender **Clean** verdict means Defender did not report a threat for that scan — it does **not** guarantee a file is harmless. Runtime data stays under `%AppData%\SafeOpen`, never in git.
 
-Optional **Donate** (PayPal) and a small **Sponsored / Affiliate** spot help support the project. Both are dismissible / optional; no accounts, no tracking SDKs. See [Privacy](https://zigley.github.io/safeopen/privacy.html).
+Optional **Donate** (PayPal) and a small disclosure-labeled spot (developer shop, sponsored, or affiliate) help support the project. Both are dismissible / optional; no accounts, no tracking SDKs. See [Privacy](https://zigley.github.io/safeopen/privacy.html).
 
 ## Download
 
@@ -278,12 +278,12 @@ Optional support (non-blocking):
 | Feature | Behavior |
 |---------|----------|
 | **Donate** | Help → Donate / About → Donate opens PayPal in the default browser. A small dismissible prompt may appear at most once every **10** successful opens/conversions (never on first run, never during a scan). **Don’t show again** is stored in `%AppData%\SafeOpen\settings.json`. |
-| **Sponsored / Affiliate spot** | Fixed ~320×60 box on the main window. Loads [`sponsor/spot.json`](sponsor/spot.json) from this repo (`https://raw.githubusercontent.com/zigley/safeopen/main/sponsor/spot.json`), caches the last good copy under `%AppData%\SafeOpen`, https-only, 5 s / 256 KB JSON / 1 MB image caps. Always shows the FTC disclosure label (`Sponsored` or `Affiliate link`). Hidden if offline or invalid. |
+| **Spot box** | Fixed ~320×60 box on the main window. Loads [`sponsor/spot.json`](sponsor/spot.json) from this repo (`https://raw.githubusercontent.com/zigley/safeopen/main/sponsor/spot.json`), caches the last good copy under `%AppData%\SafeOpen`, https-only, 5 s / 256 KB JSON / 1 MB image caps. Always shows a disclosure label (`From the developer`, `Sponsored`, or `Affiliate link`). Hidden if offline or invalid. |
 
-### Owner: set PayPal and affiliate links
+### Owner: set PayPal and spot links
 
 1. **Fallback PayPal URL (code constant):** `src/SafeOpen.Core/Sponsorship/DonateUrls.cs` → `FallbackPayPalDonateUrl` (already set to the owner’s PayPal donate link).
-2. **Live remote config (preferred):** edit [`sponsor/spot.json`](sponsor/spot.json) on `main` — `donateUrl` matches the same PayPal link; replace each spot’s `text` / `imageUrl` / `linkUrl` / `label` (or the optional `spots` rotation list). Affiliate/sponsor example entries are clearly marked; replace them before relying on production traffic.
+2. **Live remote config (preferred):** edit [`sponsor/spot.json`](sponsor/spot.json) on `main` — `donateUrl` plus each spot’s `text` / `imageUrl` / `linkUrl` / `label` (or the optional `spots` rotation list). Allowed labels: `From the developer`, `Sponsored`, `Affiliate link`.
 
 Rules enforced in code: https URLs only, size/time caps, fail silent / hide spot, open links in the default browser only, no tracking SDKs or cookies from SafeOpen.
 
@@ -330,7 +330,7 @@ CI builds the `.msix`, signs it with a **throwaway** self-signed cert generated 
 SafeOpen.sln
 Directory.Build.props
 LICENSE                      # MIT — Copyright (c) 2026 Zach Higley
-sponsor/spot.json            # Remote donate + sponsored/affiliate spot config (examples)
+sponsor/spot.json            # Remote donate + spot config (developer / sponsored / affiliate)
 src/
   SafeOpen.Core/             # Detection, rules, routing, sorting, undo, sponsorship (testable on Linux)
   SafeOpen.App/              # WinForms + CLI + tray watcher + Defender + Registry + StartupTask
